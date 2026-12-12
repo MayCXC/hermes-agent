@@ -2393,6 +2393,7 @@
     "modelPicker.current",
     "modelPicker.customModel",
     "modelPicker.customModelPlaceholder",
+    "modelPicker.customModelUse",
     "modelPicker.downloading",
     "modelPicker.free",
     "modelPicker.freeTier",
