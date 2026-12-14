@@ -434,6 +434,26 @@ def write_config_fields(self, values: dict, hermes_home: str) -> None:
 Declaring `storage=STORAGE_PROVIDER` without `write_config_fields` makes a save return 501; a
 provider that fails to load returns 503; an unknown `storage` value shows no panel and refuses saves.
 
+### Read-only audit notes
+
+Dashboard and wiki audit panels (such as `memory-wiki`) call `agent.memory_provider.read_profile_memory_notes()` to inspect a profile's persistent memory without starting an agent session. A provider with local, inspectable notes can override `read_memory_notes(self, hermes_home: str)`:
+
+```python
+def read_memory_notes(self, hermes_home: str) -> list[dict]:
+    # Called on an uninitialized instance (and across plugins.isolation: host).
+    # Must stay strictly read-only: never create files, mutate state, or call an LLM.
+    return [
+        {
+            "id": "my-notes",
+            "label": "My Provider Notes",
+            "description": "Read-only digest from local store.",
+            "entries": ["Fact one", "Fact two"],
+        }
+    ]
+```
+
+The base implementation returns `[]`. Core aggregates enabled built-in `MEMORY.md`/`USER.md` entries and the active external provider's sections in one call so viewer plugins stay provider-agnostic.
+
 ## Save Config
 
 ```python

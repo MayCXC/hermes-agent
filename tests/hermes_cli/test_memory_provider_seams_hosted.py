@@ -43,6 +43,16 @@ class HostedProv(MemoryProvider):
         cfg.update(values)
         path.write_text(json.dumps(cfg))
 
+    def read_memory_notes(self, hermes_home):
+        notes_file = Path(hermes_home) / "hosted_notes.txt"
+        if not notes_file.is_file():
+            return []
+        return [{
+            "id": "hosted-digest",
+            "label": "Hosted Digest",
+            "entries": [f"{os.getpid()}:{notes_file.read_text(encoding='utf-8').strip()}"],
+        }]
+
 
 def _on_session_start(**kwargs):
     return None
@@ -317,3 +327,24 @@ def test_a_transient_host_whose_channel_closed_is_still_stopped(hosted_home):
         host._channel._close("test: channel lost")
         assert not host.alive and proc.poll() is None
     assert proc.poll() == 0  # EOF let the host exit normally; killing only its Windows launcher is not enough
+
+
+@pytest.mark.platforms("any")
+def test_read_profile_memory_notes_crosses_the_plugin_host(hosted_home):
+    """``read_profile_memory_notes`` runs the active provider's ``read_memory_notes`` in the plugin
+    host process without importing plugin code in-process."""
+    from agent.memory_provider import read_profile_memory_notes
+
+    (hosted_home / "hosted_notes.txt").write_text("remote-fact", encoding="utf-8")
+
+    notes = read_profile_memory_notes(hosted_home)
+
+    assert notes["provider"] == "hostedprov"
+    assert len(notes["sections"]) == 1
+    section = notes["sections"][0]
+    assert section["id"] == "hosted-digest"
+    assert section["label"] == "Hosted Digest"
+    assert section["source"] == "hostedprov"
+    pid_str, text = section["entries"][0].split(":", 1)
+    assert int(pid_str) != os.getpid()
+    assert text == "remote-fact"

@@ -7,12 +7,14 @@ prefetch / sync_turn per turn -> tool dispatch -> shutdown, plus optional ``on_*
 
 from __future__ import annotations
 
+import contextlib
 import contextvars
 import logging
 import re
 import threading
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
 logger = logging.getLogger(__name__)
@@ -272,3 +274,158 @@ class MemoryProvider(ABC):
         returns). Raise ``ValueError`` (a subclass such as ``json.JSONDecodeError`` counts, also under
         ``plugins.isolation: host``) to refuse the save (the dashboard shows it as a 400)."""
         raise NotImplementedError(f"memory provider {self.name} declares storage=provider but cannot write it")
+
+    # -- Read-only audit inspection (dashboard / memory-wiki, outside an agent session) --
+
+    def read_memory_notes(self, hermes_home: str) -> list[dict[str, Any]]:
+        """Return read-only persistent-memory sections owned by this provider for ``hermes_home``.
+
+        Called outside an agent session on an uninitialized provider instance (including across
+        ``plugins.isolation: host``). Each item is a dict with ``id`` (slug), ``label`` (heading),
+        and ``entries`` (``list[str]``); optional ``source`` (defaults to ``self.name``) and
+        ``description`` (short read-only help note). Must never create files, mutate state, call
+        an LLM, or require ``initialize()``. Base returns ``[]``.
+        """
+        return []
+
+
+def _read_builtin_note_entries(path: Path, delimiter: str) -> list[str]:
+    """Read a delimited built-in memory file strictly read-only; empty list when absent or unreadable."""
+    try:
+        if not path.is_file():
+            return []
+        raw = path.read_text(encoding="utf-8-sig", errors="replace").strip()
+    except OSError:
+        return []
+    if not raw:
+        return []
+    return [entry.strip() for entry in raw.split(delimiter) if entry.strip()]
+
+
+def _normalize_memory_note_sections(
+    raw_sections: Any,
+    *,
+    default_source: str,
+    seen_ids: Optional[set[str]] = None,
+) -> list[dict[str, Any]]:
+    """Validate and normalize provider-returned read-only note sections into plain JSON dicts."""
+    if not isinstance(raw_sections, (list, tuple)):
+        return []
+    used_ids = seen_ids if seen_ids is not None else set()
+    normalized: list[dict[str, Any]] = []
+    for idx, item in enumerate(raw_sections):
+        if not isinstance(item, dict):
+            continue
+        raw_entries = item.get("entries")
+        if not isinstance(raw_entries, (list, tuple)):
+            continue
+        entries = [entry.strip() for entry in raw_entries if isinstance(entry, str) and entry.strip()]
+        if not entries:
+            continue
+        base_id = str(item.get("id") or f"{default_source}-{idx}").strip() or f"{default_source}-{idx}"
+        sec_id = base_id
+        suffix = 2
+        while sec_id in used_ids:
+            sec_id = f"{base_id}-{suffix}"
+            suffix += 1
+        used_ids.add(sec_id)
+        label = str(item.get("label") or base_id).strip() or base_id
+        source = str(item.get("source") or default_source).strip() or default_source
+        section: dict[str, Any] = {
+            "id": sec_id,
+            "label": label,
+            "source": source,
+            "entries": entries,
+            "count": len(entries),
+        }
+        description = item.get("description")
+        if isinstance(description, str) and description.strip():
+            section["description"] = description.strip()
+        normalized.append(section)
+    return normalized
+
+
+def read_profile_memory_notes(hermes_home: Optional[str | Path] = None) -> dict[str, Any]:
+    """Read persistent-memory audit notes for a profile across enabled built-in stores and the
+    active external :class:`MemoryProvider`, strictly read-only.
+
+    Respects ``memory.memory_enabled`` and ``memory.user_profile_enabled`` so disabled built-in
+    files are not surfaced in external-only mode, while hybrid mode includes both built-in and
+    provider sections in ``sections``. Preserves ``memory`` / ``user`` / ``*_count`` keys for
+    built-in callers alongside ``provider`` and ``sections``. Never creates files or scaffolds
+    ``hermes_home``.
+    """
+    from hermes_constants import get_hermes_home
+
+    if hermes_home is not None:
+        from agent.runtime_scope import bind_profile_scope
+
+        target_home = Path(hermes_home)
+        scope_ctx = bind_profile_scope(target_home, hydrate_secrets=False)
+    else:
+        target_home = get_hermes_home()
+        scope_ctx = contextlib.nullcontext()
+
+    with scope_ctx:
+        from hermes_cli.profile_memory_config import _load_config_dict, active_memory_provider
+        from tools.memory_tool import get_builtin_memory_store_flags
+        from tools.memory_tool_store import ENTRY_DELIMITER
+
+        cfg = _load_config_dict(target_home) or {}
+        memory_enabled, user_profile_enabled = get_builtin_memory_store_flags(cfg)
+
+        mem_dir = target_home / "memories"
+        memory_entries = (
+            _read_builtin_note_entries(mem_dir / "MEMORY.md", ENTRY_DELIMITER)
+            if memory_enabled else []
+        )
+        user_entries = (
+            _read_builtin_note_entries(mem_dir / "USER.md", ENTRY_DELIMITER)
+            if user_profile_enabled else []
+        )
+
+        sections: list[dict[str, Any]] = []
+        seen_ids: set[str] = set()
+        if memory_entries:
+            seen_ids.add("memory")
+            sections.append({
+                "id": "memory",
+                "label": "Agent notes",
+                "source": "builtin",
+                "entries": memory_entries,
+                "count": len(memory_entries),
+            })
+        if user_entries:
+            seen_ids.add("user")
+            sections.append({
+                "id": "user",
+                "label": "User profile",
+                "source": "builtin",
+                "entries": user_entries,
+                "count": len(user_entries),
+            })
+
+        active = active_memory_provider(cfg) or ""
+        if active:
+            try:
+                from plugins.memory import load_memory_provider
+
+                provider = load_memory_provider(active, register_skills=False)
+                if provider is not None:
+                    raw_sections = provider.read_memory_notes(str(target_home))
+                    sections.extend(
+                        _normalize_memory_note_sections(
+                            raw_sections, default_source=active, seen_ids=seen_ids,
+                        )
+                    )
+            except Exception:
+                logger.debug("Failed reading memory notes from provider '%s'", active, exc_info=True)
+
+        return {
+            "provider": active,
+            "memory": memory_entries,
+            "user": user_entries,
+            "memory_count": len(memory_entries),
+            "user_count": len(user_entries),
+            "sections": sections,
+        }
