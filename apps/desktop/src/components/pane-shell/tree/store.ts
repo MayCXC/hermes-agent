@@ -807,14 +807,9 @@ function resolveGroupNow(group: { active?: string; panes: readonly string[] }, m
 export function tabStripVisibleForGroup(group: GroupNode): boolean {
   const registered = registry.getArea('panes')
   const shown = shownPanesInGroup(group)
+  const stackedColumn = findParentSplit($layoutTree.get() ?? group, group.id)?.orientation === 'column'
 
-  return tabStripVisibleForZone({
-    active: group.active,
-    isCollapsePane,
-    mode: group.tabStrip,
-    paneFor: (id: string) => registered.find(c => c.id === id),
-    shown
-  })
+  return tabStripVisibleForZone({ active: group.active, isCollapsePane, mode: group.tabStrip, paneFor: id => registered.find(c => c.id === id), shown, stackedColumn })
 }
 
 /** Shared target for tab-number hints and shortcut dispatch. */

@@ -27,6 +27,17 @@ describe('auto (no stored choice)', () => {
     expect(resolveTabStripVisible({ shown: [sideChrome()] })).toBe(false)
   })
 
+  it('keeps the strip for a lone side pane stacked in a vertical column so it stays draggable', () => {
+    expect(resolveTabStripVisible({ shown: [sideChrome()], stackedColumn: true })).toBe(true)
+    expect(resolveTabStripVisible({ mode: 'never', shown: [sideChrome()], stackedColumn: true })).toBe(false)
+  })
+
+  it('keeps the strip for a torn-off center-docked pane (such as Bots) alone in its own zone', () => {
+    const botsPane: StripPane = { collapsePane: false, dockCenter: true, placement: 'left' }
+    expect(resolveTabStripVisible({ shown: [botsPane] })).toBe(true)
+    expect(resolveTabStripVisible({ mode: 'never', shown: [botsPane] })).toBe(false)
+  })
+
   it('has nothing to draw for an empty zone', () => {
     expect(resolveTabStripVisible({ shown: [] })).toBe(false)
   })

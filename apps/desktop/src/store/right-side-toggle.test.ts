@@ -188,4 +188,26 @@ describe('positional left-side toggle', () => {
     toggleLeftSide()
     expect($leftSideOpen.get()).toBe(false)
   })
+
+  it('never toggles the right column when panes are flipped and nothing sits left of main', () => {
+    $panesFlipped.set(true)
+    $layoutTree.set(split('row', [group(['workspace']), group(['sessions'])]))
+
+    toggleLeftSide()
+
+    expect($collapsedTreeSides.get().has('right')).toBe(false)
+    expect(Boolean(groupOf('sessions')?.minimized)).toBe(false)
+    expect($sidebarOpen.get()).toBe(true)
+  })
+
+  it('never toggles the left column from toggleRightSide when panes are flipped and nothing sits right of main', () => {
+    $panesFlipped.set(true)
+    $layoutTree.set(split('row', [group(['files']), group(['workspace'])]))
+
+    toggleRightSide()
+
+    expect($collapsedTreeSides.get().has('left')).toBe(false)
+    expect(Boolean(groupOf('files')?.minimized)).toBe(false)
+    expect($fileBrowserOpen.get()).toBe(true)
+  })
 })

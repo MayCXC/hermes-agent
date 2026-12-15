@@ -210,7 +210,12 @@ const PROJECT_TREE_WARM_MS = 2_000
 //   compact → COMPACT_FLAT drops the caps so the whole stack scrolls as one.
 // Sections stay shrink-0 so none can be squeezed below its content and bleed onto
 // the next — the flexbox `min-height: auto` overlap trap that caused the bug.
-const COMPACT_FLAT = 'compact:max-h-none compact:overflow-visible'
+const COMPACT_FLAT =
+  'compact:max-h-none compact:overflow-visible sidebar-short:max-h-none sidebar-short:overflow-visible'
+const SIDEBAR_CONTENT_SCROLL =
+  'gap-0 overflow-hidden bg-transparent px-2.5 compact:overflow-y-auto compact:overflow-x-hidden compact:overscroll-contain compact:scrollbar-fade compact:[scrollbar-gutter:stable] sidebar-short:overflow-y-auto sidebar-short:overflow-x-hidden sidebar-short:overscroll-contain sidebar-short:scrollbar-fade sidebar-short:[scrollbar-gutter:stable]'
+const SESSION_LIST_SCROLL =
+  'flex min-h-0 flex-1 flex-col pb-1.75 compact:min-h-auto compact:flex-none compact:overflow-visible compact:[scrollbar-gutter:auto] sidebar-short:min-h-auto sidebar-short:flex-none sidebar-short:overflow-visible sidebar-short:[scrollbar-gutter:auto]'
 
 // Vertical scroll only — never a horizontal bar from glow bleed, long titles,
 // etc. The bar itself only shows while the pointer is in the list.
@@ -1470,10 +1475,7 @@ export function ChatSidebar({
   return (
     <Sidebar
       className={cn(
-        // Visibility is the layout tree's job (a hidden zone is display:none;
-        // the narrow overlay renders the live instance) — the sidebar always
-        // paints itself fully.
-        'relative h-full min-w-0 overflow-hidden border-t-0 border-b-0 text-foreground transition-none',
+        'relative h-full min-w-0 overflow-hidden border-t-0 border-b-0 text-foreground transition-none [container-name:sidebar-pane] [container-type:size]',
         panesFlipped ? 'border-l border-r-0' : 'border-r border-l-0',
         'border-(--sidebar-edge-border) bg-(--ui-sidebar-surface-background) opacity-100'
       )}
@@ -1481,7 +1483,7 @@ export function ChatSidebar({
       data-tip-region=""
       data-tour="sessions-sidebar"
     >
-      <SidebarContent className="gap-0 overflow-hidden bg-transparent px-2.5">
+      <SidebarContent className={SIDEBAR_CONTENT_SCROLL}>
         <SidebarGroup className="shrink-0 p-0 pb-2 pt-[calc(var(--titlebar-height)+0.375rem)]">
           <SidebarGroupContent>
             <SidebarMenu className="gap-px">
@@ -1625,7 +1627,7 @@ export function ChatSidebar({
 
         {showSessionSections && (
           <div
-            className={cn('flex min-h-0 flex-1 flex-col pb-1.75', SCROLL_Y, SCROLL_GUTTER)}
+            className={cn(SESSION_LIST_SCROLL, SCROLL_Y, SCROLL_GUTTER)}
             data-sessions-mode={sessionsMode}
             data-sessions-project={inProject ? (enteredProjectId ?? undefined) : undefined}
           >
@@ -1877,10 +1879,7 @@ export function ChatSidebar({
                 projectRepoWorktrees={inProject ? scopedRepoWorktrees : undefined}
                 projectsLoading={worktreeGroupingActive ? projectTreeLoading : false}
                 removedSessionIds={inProject ? removedSessionIds : undefined}
-                rootClassName={cn(
-                  'min-h-32 flex-1 overflow-hidden p-0',
-                  !recentsVirtualizes && 'compact:min-h-0 compact:flex-none compact:overflow-visible'
-                )}
+                rootClassName={cn('min-h-32 flex-1 overflow-hidden p-0', recentsVirtualizes ? 'compact:h-56 compact:flex-none sidebar-short:h-56 sidebar-short:flex-none' : 'compact:min-h-0 compact:flex-none compact:overflow-visible sidebar-short:min-h-0 sidebar-short:flex-none sidebar-short:overflow-visible')}
                 sessions={displayAgentSessions}
                 sortable={!showAllProfiles && agentSessions.length > 1}
               />

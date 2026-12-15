@@ -129,7 +129,7 @@ export function SectionNameDialog({
         {createCopy ? (
           <div className="grid gap-2">
             <label
-              className="text-[length:var(--portal-type-ui-size)] font-[var(--portal-weight-medium)] text-(--portal-text-primary)"
+              className="text-[length:var(--portal-type-ui-size,0.8125rem)] font-[var(--portal-weight-medium,500)] text-(--portal-text-primary,var(--ui-text-primary))"
               htmlFor={inputId}
             >
               {createCopy.name}

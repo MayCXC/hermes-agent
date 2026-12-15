@@ -708,3 +708,22 @@ describe('the redesign’s right sidebar button', () => {
     expect(isPaneVisible(OVERVIEW_PANE_ID)).toBe(true)
   })
 })
+
+describe('classic wide upper-left sidebar toggle', () => {
+  it('hides the upper-left sidebar toggle when nothing sits left of main and restores it once a left column exists', () => {
+    $shellChoice.set(false)
+    $narrowViewport.set(false)
+    $layoutTree.set(split('row', [group(['workspace']), group(['sessions'])]))
+
+    renderControls('/')
+
+    expect(screen.queryByRole('button', { name: 'Hide sidebar' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Show sidebar' })).toBeNull()
+
+    act(() => {
+      $layoutTree.set(split('row', [group(['sessions']), group(['workspace'])]))
+    })
+
+    expect(screen.getByRole('button', { name: /Hide sidebar|Show sidebar/ })).toBeTruthy()
+  })
+})

@@ -834,7 +834,7 @@ export function TreeGroup({
 
   // Portal replaces chat-only tabs with conversation chrome. Other zones
   // retain the shared strip resolver and their persisted visibility choices.
-  const zoneHeader = useZoneHeader(node, { active: activeId, isCollapsePane, paneFor, shown })
+  const zoneHeader = useZoneHeader(node, { active: activeId, isCollapsePane, paneFor, shown, stackedColumn: parentAxis === 'column' })
   const { conversationBar, conversationHeader, headerLeading, hideNewTab, pinFirstPaneId, stripTrailing, stripVisible } =
     zoneHeader
   const orderedShown = orderPinnedFirst(shown, pinFirstPaneId)

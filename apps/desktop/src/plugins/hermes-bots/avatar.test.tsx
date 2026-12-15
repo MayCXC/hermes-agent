@@ -189,3 +189,35 @@ describe('an SDK that predates blobatarSvg', () => {
     }
   })
 })
+
+describe('BotFace orb shape shell gating', () => {
+  it('renders the Classic face instead of AgentOrb for orb:* shapes outside Portal shell', async () => {
+    vi.resetModules()
+    const portalState = { value: false }
+    vi.doMock('@hermes/plugin-sdk', async () => ({
+      ...(await createSdkMock(true)),
+      AgentOrb: ({ profile }: { profile: string }) => <span data-testid="agent-orb">{profile}</span>,
+      parseOrbShape: (shape: string | null | undefined) => {
+        const m = typeof shape === 'string' ? /^orb:(\d+)$/.exec(shape) : null
+        return m ? { index: Number(m[1]), inverted: false } : null
+      },
+      usePortalShell: () => portalState.value
+    }))
+
+    try {
+      const { BotFace } = await import('./avatar')
+      const classicView = render(<BotFace color="#38bdf8" name="agent" shape="orb:42" size={32} />)
+      expect(classicView.queryByTestId('agent-orb')).toBeNull()
+      expect(classicView.container.querySelector('svg[data-hb-math]')).toBeTruthy()
+      classicView.unmount()
+
+      portalState.value = true
+      const portalView = render(<BotFace color="#38bdf8" name="agent" shape="orb:42" size={32} />)
+      expect(portalView.getByTestId('agent-orb').textContent).toBe('agent')
+      portalView.unmount()
+    } finally {
+      vi.doMock('@hermes/plugin-sdk', () => createSdkMock(true))
+      vi.resetModules()
+    }
+  })
+})

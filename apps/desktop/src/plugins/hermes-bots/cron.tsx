@@ -1237,7 +1237,11 @@ export function RoutinesPane() {
   }
 
   if (!owner) {
-    return <PanelEmpty description={b.cron.needsRosterFirst} icon="hubot" title={c.title} />
+    return (
+      <div className="flex h-full flex-col bg-(--ui-sidebar-surface-background)">
+        <PanelEmpty description={b.cron.needsRosterFirst} icon="hubot" title={c.title} />
+      </div>
+    )
   }
 
   const view = selectRoutineJobs(data, error, $lastJobs.get(), bot)
@@ -1254,7 +1258,7 @@ export function RoutinesPane() {
   const filterHint = routineFilterHint(view.all, jobs)
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="flex h-full flex-col bg-(--ui-sidebar-surface-background)">
       <div className="px-3 pt-3">
         <ScreenHero bot={owner} meta={meta} />
       </div>

@@ -616,9 +616,12 @@ export function toggleLeftSide() {
   const group = leftSideGroup()
 
   if (!group) {
-    // No foldable column on the left: fall back to the semantic sidebar
-    // branch, never the right side.
-    toggleSidebarOpen()
+    // No foldable column on the left: only fall back to the semantic sidebar
+    // branch when the sidebar still owns the left side — never toggle the
+    // right column from the upper-left button when panes are flipped.
+    if (sidebarSide() === 'left') {
+      toggleSidebarOpen()
+    }
 
     return
   }
@@ -649,6 +652,8 @@ export function toggleLeftSide() {
 export function layoutHasLeftSide(): boolean {
   return leftSideGroup() !== null || layoutHasRootSide('left')
 }
+
+export const $layoutHasLeftSide: ReadableAtom<boolean> = computed([$layoutTree], () => layoutHasLeftSide())
 
 export function toggleFileBrowserOpen() {
   if (revealNarrowPane(FILE_BROWSER_PANE_ID, 'toggle')) {
@@ -691,8 +696,11 @@ export function toggleRightSide() {
 
   if (!group) {
     // No foldable column on the right (terminal-on-bottom, a nested right
-    // split): fall back to the semantic side collapse, never the left side.
-    toggleFileBrowserOpen()
+    // split): only fall back to the semantic side collapse when it owns the
+    // right side, never the left column.
+    if (fileBrowserSide() === 'right') {
+      toggleFileBrowserOpen()
+    }
 
     return
   }

@@ -22,6 +22,7 @@ const createBudgetedLoop = typeof sdk === 'undefined' ? undefined : sdk.createBu
 const AgentMark = typeof sdk !== 'undefined' && 'AgentMark' in sdk ? sdk.AgentMark : undefined
 const AgentOrb = typeof sdk !== 'undefined' && 'AgentOrb' in sdk ? sdk.AgentOrb : undefined
 const parseOrbShape = typeof sdk !== 'undefined' && 'parseOrbShape' in sdk ? sdk.parseOrbShape : undefined
+const usePortalShell = typeof sdk !== 'undefined' && 'usePortalShell' in sdk ? sdk.usePortalShell : undefined
 // ── avatars (shape + color + eyes) ──────────────────────────────────────────
 
 // The original flat shapes. Sigils ('sigil-N') and platonic
@@ -1004,6 +1005,7 @@ interface BotFaceProps {
  * the clock can move them (a baked PNG cannot).
  */
 export function BotFace({ shape, color, image, size = 36, name = 'agent', mood = 'idle' }: BotFaceProps) {
+  const portal = usePortalShell?.() ?? false
   startFaceClock()
 
   if (image) {
@@ -1025,12 +1027,16 @@ export function BotFace({ shape, color, image, size = 36, name = 'agent', mood =
 
   const orb = parseOrbShape?.(shape)
 
-  if (orb && AgentOrb) {
-    return (
-      <span data-bot-face={name} style={{ display: 'inline-flex' }}>
-        <AgentOrb color={color} image={null} index={orb.index} inverted={orb.inverted} profile={name} size={size} />
-      </span>
-    )
+  if (orb) {
+    if (portal && AgentOrb) {
+      return (
+        <span data-bot-face={name} style={{ display: 'inline-flex' }}>
+          <AgentOrb color={color} image={null} index={orb.index} inverted={orb.inverted} profile={name} size={size} />
+        </span>
+      )
+    }
+
+    shape = defaultShapeFor(name)
   }
 
   // Blobatar shapes: the library draws the whole face (body + eyes + its own

@@ -56,6 +56,9 @@ export function resolveDisplayedGroupPanes(
 export interface StripPane {
   /** A tool panel (terminal / logs) that collapses rather than closes. */
   collapsePane: boolean
+  /** Pane declares a center-stack dock (e.g. Bots into Sessions): tearing it out
+   *  into its own zone must keep its draggable tab strip instead of stranding it. */
+  dockCenter?: boolean
   /** Contribution placement — `'main'` marks a docked tile (session, page,
    *  preview) as opposed to standing side chrome. */
   placement?: string
@@ -71,6 +74,10 @@ export interface StripZone {
   /** Panes currently rendered as chips — chrome-hidden and narrow-collapsed
    *  panes are already filtered out. */
   shown: readonly StripPane[]
+  /** True when the zone sits inside a vertical column split (stacked above or
+   *  below sibling panes). Stacked lone side panes keep their tab strip under
+   *  `auto` so every pane in the column stays clearly titled and draggable. */
+  stackedColumn?: boolean
 }
 
 /**
@@ -126,9 +133,15 @@ export function resolveTabStripVisible(zone: StripZone): boolean {
   }
 
   // Auto: two or more panes need a strip to switch between them. A lone main
-  // tile never reaches here (it is stranded above), so what is left alone is
-  // standing side chrome, which goes without.
-  return zone.shown.length > 1
+  // tile never reaches here (it is stranded above). Standing side chrome goes
+  // chromeless when it owns a full column, but a side pane stacked inside a
+  // vertical column split (e.g. Sessions / Bots / Files) or a torn-off
+  // center-docked pane keeps its strip so every pane in the stack stays movable.
+  const only = zone.shown[0]
+  const stackedSidePane =
+    Boolean(zone.stackedColumn) && (only?.placement === 'left' || only?.placement === 'right')
+
+  return zone.shown.length > 1 || stackedSidePane || Boolean(only?.dockCenter)
 }
 
 /**
@@ -146,18 +159,24 @@ export function tabStripVisibleForZone(zone: {
   paneFor: (id: string) => Contribution | undefined
   /** Panes currently rendered as chips. */
   shown: readonly string[]
+  /** True when this zone lives in a vertical column split. */
+  stackedColumn?: boolean
 }): boolean {
   return resolveTabStripVisible({
     headerVeto: paneChrome(zone.paneFor(zone.active)).headerVeto,
     mode: effectiveTabStripMode(zone.mode),
     shown: zone.shown.map(id => {
-      const chrome = paneChrome(zone.paneFor(id))
+      const pane = zone.paneFor(id)
+      const chrome = paneChrome(pane)
+      const dock = (pane?.data as { dock?: { pos?: string } } | undefined)?.dock
 
       return {
         collapsePane: zone.isCollapsePane(id),
+        dockCenter: dock?.pos === 'center',
         placement: chrome.placement,
         uncloseable: chrome.uncloseable
       }
-    })
+    }),
+    stackedColumn: zone.stackedColumn
   })
 }

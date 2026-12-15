@@ -14,6 +14,7 @@ import { paneChrome } from '@/components/pane-shell/tree/renderer/track-model'
 import {
   $dismissedPanes,
   $hiddenTreePanes,
+  $layoutTree,
   $narrowViewport,
   resetLayoutTree,
   restoreTreePane
@@ -35,6 +36,7 @@ import { toggleHud } from '@/store/hud'
 import { $interfaceMode, shownInMode, type Tiered } from '@/store/interface-mode'
 import {
   $fileBrowserOpen,
+  $layoutHasLeftSide,
   $leftSideOpen,
   $panesFlipped,
   CHAT_SIDEBAR_PANE_ID,
@@ -259,11 +261,18 @@ function useBandMenuTool(
   portal: boolean,
   leftEdge: SidebarEdge
 ): Pick<TitlebarTool, 'expanded' | 'hidden' | 'icon' | 'onSelect'> {
-  const hidden = useBandHiddenTools().has('sidebar')
+  const hiddenByBand = useBandHiddenTools().has('sidebar')
+  const narrow = useStore($narrowViewport)
+  const hasTree = useStore($layoutTree) !== null
+  const hasLeftSide = useStore($layoutHasLeftSide)
   const compact = useStore($widthClass) === 'compact' && portal
   const workspacePage = useStore($workspaceIsPage)
   const openSheet = useStore($openSheet)
   const navSheet = compact && workspacePage
+  // In the classic wide shell, hide the upper-left sidebar button when no column
+  // sits left of main (e.g. sessions moved to the right) rather than leaving a
+  // dead or cross-side toggle in the top-left corner.
+  const hidden = hiddenByBand || (!portal && !narrow && hasTree && !hasLeftSide)
 
   return {
     expanded: navSheet ? openSheet === 'nav' : leftEdge.expanded,
