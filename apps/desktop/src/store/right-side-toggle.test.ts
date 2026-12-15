@@ -6,8 +6,10 @@ import { $collapsedTreeSides, $hiddenTreePanes, $layoutTree } from '@/components
 import { registry } from '@/contrib/registry'
 import {
   $fileBrowserOpen,
+  $layoutHasLeftSide,
   $leftSideOpen,
   $panesFlipped,
+  $rightSideOpen,
   $sidebarOpen,
   setFileBrowserOpen,
   setSidebarOpen,
@@ -24,11 +26,19 @@ import {
 // the left stack.
 
 const BROWSER = 'preview-tile:url:browser'
+const ROUTINES = 'hermes-bots:routines'
 
 // Mirror controller.tsx registrations: sessions left, files/terminal right,
-// and a preview tile (Browser) that docks beside main with placement 'main'.
+// and a preview tile / routines pane that dock beside main with placement 'main'.
 beforeAll(() => {
-  const placements = { sessions: 'left', files: 'right', terminal: 'right', [BROWSER]: 'main', workspace: 'main' }
+  const placements = {
+    sessions: 'left',
+    files: 'right',
+    terminal: 'right',
+    [BROWSER]: 'main',
+    [ROUTINES]: 'main',
+    workspace: 'main'
+  }
 
   for (const [id, placement] of Object.entries(placements)) {
     registry.register({ id, area: 'panes', title: id, data: { placement }, render: () => null })
@@ -209,5 +219,52 @@ describe('positional left-side toggle', () => {
     expect($collapsedTreeSides.get().has('left')).toBe(false)
     expect(Boolean(groupOf('files')?.minimized)).toBe(false)
     expect($fileBrowserOpen.get()).toBe(true)
+  })
+
+  it('collapses and restores a stacked right column (including placement=main Routines) when flipped without opening closed Files', () => {
+    $panesFlipped.set(true)
+    $fileBrowserOpen.set(false)
+    $hiddenTreePanes.set(new Set(['files']))
+    $layoutTree.set(
+      split('row', [
+        group(['workspace']),
+        split('column', [group(['sessions']), group([ROUTINES])]),
+        group(['files'])
+      ])
+    )
+
+    expect($layoutHasLeftSide.get()).toBe(false)
+    expect($rightSideOpen.get()).toBe(true)
+
+    toggleRightSide()
+    expect($collapsedTreeSides.get().has('right')).toBe(true)
+    expect($rightSideOpen.get()).toBe(false)
+
+    toggleRightSide()
+    expect($collapsedTreeSides.get().has('right')).toBe(false)
+    expect($rightSideOpen.get()).toBe(true)
+    expect($fileBrowserOpen.get()).toBe(false)
+  })
+
+  it('keeps $layoutHasLeftSide true and collapses/restores a stacked left column containing placement=main Routines', () => {
+    $panesFlipped.set(false)
+    $layoutTree.set(
+      split('row', [
+        split('column', [group(['sessions']), group([ROUTINES])]),
+        group(['workspace']),
+        group(['files'])
+      ])
+    )
+
+    expect($layoutHasLeftSide.get()).toBe(true)
+    expect($leftSideOpen.get()).toBe(true)
+
+    toggleLeftSide()
+    expect($collapsedTreeSides.get().has('left')).toBe(true)
+    expect($leftSideOpen.get()).toBe(false)
+
+    toggleLeftSide()
+    expect($collapsedTreeSides.get().has('left')).toBe(false)
+    expect($leftSideOpen.get()).toBe(true)
   })
 })

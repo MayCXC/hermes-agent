@@ -887,6 +887,17 @@ export function removeTreePane(paneId: string) {
  *  Usually the root itself (Default, Focus); in a column-root layout (Terminal
  *  deck, Quad) it's the row child that holds sessions/workspace/files. Returns
  *  null when the tree has no row split with side-eligible panes. */
+const isWorkspaceSurface = (id: string) => id === 'workspace' || id.startsWith('session-tile:') || id.startsWith('route-tile:')
+
+function mainMatcher(hasWorkspace: boolean): (id: string) => boolean {
+  if (hasWorkspace) {
+    return isWorkspaceSurface
+  }
+
+  const panes = registry.getArea('panes')
+  return id => (panes.find(p => p.id === id)?.data as { placement?: string } | undefined)?.placement === 'main'
+}
+
 export function rootRow(): SplitNode | null {
   const tree = $layoutTree.get()
 
@@ -898,25 +909,9 @@ export function rootRow(): SplitNode | null {
     return tree
   }
 
-  // Column root: find the row child that contains the main pane — that's the
-  // row the side-collapse system operates on (sessions left, files right).
-  const panes = registry.getArea('panes')
-
-  const hasMain = (node: LayoutNode): boolean => {
-    if (node.type === 'group') {
-      return node.panes.some(
-        id => (panes.find(p => p.id === id)?.data as { placement?: string } | undefined)?.placement === 'main'
-      )
-    }
-
-    return node.children.some(hasMain)
-  }
-
-  return (
-    (tree.children.find(child => child.type === 'split' && child.orientation === 'row' && hasMain(child)) as
-      | SplitNode
-      | undefined) ?? null
-  )
+  const isMain = mainMatcher(allPaneIds(tree).some(isWorkspaceSurface))
+  const hasMain = (node: LayoutNode): boolean => (node.type === 'group' ? node.panes.some(isMain) : node.children.some(hasMain))
+  return (tree.children.find(child => child.type === 'split' && child.orientation === 'row' && hasMain(child)) as SplitNode | undefined) ?? null
 }
 
 /** Which root-row side a pane currently lives in, or null when it's nested
@@ -929,18 +924,9 @@ export function paneRootSide(paneId: string): null | TreeSide {
     return null
   }
 
-  const panes = registry.getArea('panes')
   const index = row.children.findIndex(c => allPaneIds(c).includes(paneId))
-
-  const mainIndices = row.children.flatMap((child, i) =>
-    allPaneIds(child).some(
-      id =>
-        id === 'workspace' ||
-        (panes.find(p => p.id === id)?.data as { placement?: string } | undefined)?.placement === 'main'
-    )
-      ? [i]
-      : []
-  )
+  const isMain = mainMatcher(row.children.some(child => allPaneIds(child).some(isWorkspaceSurface)))
+  const mainIndices = row.children.flatMap((child, i) => (allPaneIds(child).some(isMain) ? [i] : []))
 
   if (index < 0 || mainIndices.length === 0) {
     return null

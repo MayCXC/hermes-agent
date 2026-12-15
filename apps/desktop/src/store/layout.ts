@@ -1,7 +1,7 @@
 import { atom, computed, type ReadableAtom, type WritableAtom } from 'nanostores'
 
 import { togglePaneReveal } from '@/components/pane-shell'
-import { allPaneIds, type GroupNode } from '@/components/pane-shell/tree/model'
+import { allPaneIds, type GroupNode, type LayoutNode } from '@/components/pane-shell/tree/model'
 import {
   $collapsedTreeSides,
   $hiddenTreePanes,
@@ -600,22 +600,49 @@ export function toggleSidebarOpen() {
   }
 }
 
+// Toggle a stacked/split or multi-column physical side as one unit without
+// crossing onto the opposite side or popping open an unrelated closed pane
+// (e.g. Files) when reopening already-present stacked panes (Bots/Schedules).
+function togglePhysicalSideSplit(side: TreeSide): void {
+  if (sideColumnShown(side)) {
+    setTreeSideCollapsed(side, true)
+
+    return
+  }
+
+  setTreeSideCollapsed(side, false)
+  restoreMinimizedTreeSide(side)
+  restoreHiddenTreeSideTabs(side)
+
+  if (!sideColumnShown(side)) {
+    const openSide = side === sidebarSide() ? setSidebarOpen : setFileBrowserOpen
+
+    openSide(true)
+  }
+}
+
 // POSITIONAL left-side toggle — the mirror of toggleRightSide below. ⌘B and the
 // left titlebar button mean "the sessions sidebar" (pane-bound, above) — but
 // the titlebar's POSITIONAL contract (see titlebar-controls.tsx) says the left
 // button folds everything physically left of main. After ⌘\ the sidebar sits
 // right and the file tree left, so the pane-bound button folds the wrong
 // column; resolve the target from the TREE instead, exactly like the right
-// side: the outermost root-row column left of main, then fold/unfold it
-// through the tree's zone minimize (round-trips like the zone chevron).
+// side: a lone leaf column folds through zone minimize (round-trips like the
+// zone chevron), while a stacked/split column collapses the whole physical side.
 export function toggleLeftSide() {
   if (revealNarrowPane(CHAT_SIDEBAR_PANE_ID, 'toggle')) {
     return
   }
 
-  const group = leftSideGroup()
+  const group = soleSideGroup('left')
 
   if (!group) {
+    if (layoutHasRootSide('left')) {
+      togglePhysicalSideSplit('left')
+
+      return
+    }
+
     // No foldable column on the left: only fall back to the semantic sidebar
     // branch when the sidebar still owns the left side — never toggle the
     // right column from the upper-left button when panes are flipped.
@@ -679,25 +706,27 @@ export function setFileBrowserOpen(open: boolean) {
 }
 
 // POSITIONAL right-side toggle. The titlebar button and ⌘J promise
-// "everything on your physical right" — but preview tiles (the Browser) dock
-// beside main with placement 'main', so the SEMANTIC side derivation never
-// classifies their column as a side column, and the pane-bound toggle (files)
-// presses a pane that may have been dragged into the left stack. Resolve the
-// target from the TREE instead: the outermost root-row column right of main,
-// whatever panes live there — then fold/unfold it through the tree's own zone
-// minimize, which keeps its tab on a persistent rail so the toggle round-trips
-// exactly like the zone chevron.
+// "everything on your physical right" — whether it is a single leaf column
+// (Browser/Files, minimized to a persistent rail) or a stacked/split column
+// (Bots + Scheduled jobs, or Sessions dragged to the right — collapsed via
+// the physical side without crossing onto the left).
 export function toggleRightSide() {
   if (revealNarrowPane(FILE_BROWSER_PANE_ID, 'toggle')) {
     return
   }
 
-  const group = rightSideGroup()
+  const group = soleSideGroup('right')
 
   if (!group) {
-    // No foldable column on the right (terminal-on-bottom, a nested right
-    // split): only fall back to the semantic side collapse when it owns the
-    // right side, never the left column.
+    if (layoutHasRootSide('right')) {
+      togglePhysicalSideSplit('right')
+
+      return
+    }
+
+    // No foldable column on the right (terminal-on-bottom, main rightmost):
+    // only fall back to the semantic side collapse when it owns the right side,
+    // never the left column.
     if (fileBrowserSide() === 'right') {
       toggleFileBrowserOpen()
     }
@@ -734,14 +763,47 @@ export function layoutHasRightSide(): boolean {
   return rightSideGroup() !== null || layoutHasRootSide('right')
 }
 
+export const $layoutHasRightSide: ReadableAtom<boolean> = computed([$layoutTree], () => layoutHasRightSide())
+
+function sideChildren(side: TreeSide): LayoutNode[] {
+  const row = rootRow()
+
+  if (!row) {
+    return []
+  }
+
+  return row.children.filter(child => {
+    const first = allPaneIds(child)[0]
+
+    return Boolean(first) && paneRootSide(first) === side
+  })
+}
+
+function soleSideGroup(side: TreeSide): GroupNode | null {
+  const children = sideChildren(side)
+
+  if (children.length === 1 && children[0].type === 'group' && !children[0].panes.some(isMainSurface)) {
+    return children[0]
+  }
+
+  return null
+}
+
+const leafGroups = (node: LayoutNode): GroupNode[] =>
+  node.type === 'group' ? [node] : node.children.flatMap(leafGroups)
+
+function sideColumnShown(side: TreeSide): boolean {
+  if ($collapsedTreeSides.get().has(side)) {
+    return false
+  }
+
+  return sideChildren(side)
+    .flatMap(leafGroups)
+    .some(group => !group.minimized && shownPanesInGroup(group).length > 0)
+}
+
 // The POSITIONAL right side, derived from the live tree: the outermost
-// root-row column, when it is a leaf group physically right of main. Unlike
-// the semantic `paneRootSide` (which sees only placement-tagged side panes),
-// this ALSO catches a preview-tile column (the Browser): its panes register
-// `placement: 'main'`, so the semantic walk classifies their zone as main.
-// Null when main is outermost (never reach past it into the left side) or the
-// right is a nested split (folding one inner zone would strand the rest) —
-// callers fall back to the semantic side collapse there.
+// root-row column, when it is a leaf group physically right of main.
 function rightSideGroup(): GroupNode | null {
   const row = rootRow()
   const edge = row?.children.at(-1)
@@ -755,10 +817,7 @@ function rightSideGroup(): GroupNode | null {
 
 // The POSITIONAL left side, derived from the live tree — the mirror of
 // rightSideGroup: the outermost root-row column, when it is a leaf group
-// physically LEFT of main. Catches the same "dragged/preview column" cases the
-// right walk does (here: the file tree after a ⌘\ flip). Null when main is
-// leftmost or the left is a nested split — callers fall back to the semantic
-// sidebar toggle.
+// physically LEFT of main.
 function leftSideGroup(): GroupNode | null {
   const row = rootRow()
   const edge = row?.children.at(0)
@@ -777,15 +836,34 @@ function leftSideShown(group: GroupNode): boolean {
   return !group.minimized && !(side && $collapsedTreeSides.get().has(side)) && shownPanesInGroup(group).length > 0
 }
 
-// The positional LEFT edge's open state, for the titlebar button. Falls back
-// to the semantic sidebar flag whenever no leaf column lives left of main
-// (nested split, main leftmost) — the same fallback toggleLeftSide presses.
+// The positional LEFT edge's open state, for the titlebar button. Tracks
+// either a sole leaf column or a stacked/split column on the physical left,
+// falling back to `$sidebarOpen` only when no left side exists in the tree.
 export const $leftSideOpen: ReadableAtom<boolean> = computed(
   [$layoutTree, $collapsedTreeSides, $hiddenTreePanes, $routeCollapsedPanes, $sidebarOpen],
   () => {
-    const group = leftSideGroup()
+    const group = soleSideGroup('left')
 
-    return group ? leftSideShown(group) : $sidebarOpen.get()
+    if (group) {
+      return leftSideShown(group)
+    }
+
+    return layoutHasRootSide('left') ? sideColumnShown('left') : $sidebarOpen.get()
+  }
+)
+
+// The positional RIGHT edge's open state, mirroring `$leftSideOpen` so the
+// right titlebar button stays accurate through flips and stacked sidebars.
+export const $rightSideOpen: ReadableAtom<boolean> = computed(
+  [$layoutTree, $collapsedTreeSides, $hiddenTreePanes, $routeCollapsedPanes, $fileBrowserOpen],
+  () => {
+    const group = soleSideGroup('right')
+
+    if (group) {
+      return rightSideShown(group)
+    }
+
+    return layoutHasRootSide('right') ? sideColumnShown('right') : $fileBrowserOpen.get()
   }
 )
 

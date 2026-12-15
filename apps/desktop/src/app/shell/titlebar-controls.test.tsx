@@ -725,5 +725,6 @@ describe('classic wide upper-left sidebar toggle', () => {
     })
 
     expect(screen.getByRole('button', { name: /Hide sidebar|Show sidebar/ })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Hide right sidebar|Show right sidebar/ })).toBeNull()
   })
 })

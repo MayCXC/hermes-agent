@@ -35,10 +35,11 @@ import { recordAction } from '@/store/desktop-metrics'
 import { toggleHud } from '@/store/hud'
 import { $interfaceMode, shownInMode, type Tiered } from '@/store/interface-mode'
 import {
-  $fileBrowserOpen,
   $layoutHasLeftSide,
+  $layoutHasRightSide,
   $leftSideOpen,
   $panesFlipped,
+  $rightSideOpen,
   CHAT_SIDEBAR_PANE_ID,
   FILE_BROWSER_PANE_ID,
   toggleLeftSide,
@@ -195,7 +196,7 @@ export interface SidebarEdge {
  * the latter (`$fileBrowserOpen === false`), so without the heal the labelled Show opened no sheet
  * on a medium/narrow redesign window. */
 export function useSidebarEdges(): { left: SidebarEdge; right: SidebarEdge } {
-  const fileBrowserOpen = useStore($fileBrowserOpen)
+  const rightSideOpen = useStore($rightSideOpen)
   const leftSideOpen = useStore($leftSideOpen)
   const narrow = useStore($narrowViewport)
   const overlayPanes = useStore($narrowOverlayPaneIds)
@@ -251,8 +252,16 @@ export function useSidebarEdges(): { left: SidebarEdge; right: SidebarEdge } {
     right:
       portal && !narrow
         ? { open: toolShown, expanded: browserHost ? toolShown : undefined, toggle: toggleDeveloperToolPanel }
-        : edge(rightOverlayId, fileBrowserOpen, toggleRightSide)
+        : edge(rightOverlayId, rightSideOpen, toggleRightSide)
   }
+}
+
+function useRightSidebarHidden(): boolean {
+  const narrow = useStore($narrowViewport)
+  const hasTree = useStore($layoutTree) !== null
+  const hasRightSide = useStore($layoutHasRightSide)
+
+  return !narrow && hasTree && !hasRightSide
 }
 
 /** The band's sidebar button: the docked toggle, below wide the menu that opens the chat sidebar
@@ -450,6 +459,7 @@ function ClassicTitlebarControls({ leftTools = [], tools = [], onOpenSettings }:
     ...TITLEBAR_FIXED_TOOLS['right-sidebar'],
     actionId: 'view.toggleRightSidebar',
     badge: panesFlipped ? unreadBadge : undefined,
+    hidden: useRightSidebarHidden(),
     icon: <TitlebarIcon name="layout-sidebar-right" />,
     id: 'right-sidebar',
     expanded: rightEdge.expanded,
