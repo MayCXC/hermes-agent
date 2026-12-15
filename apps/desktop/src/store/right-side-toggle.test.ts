@@ -2,7 +2,7 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 import { findGroupOfPane, group, type LayoutNode, split } from '@/components/pane-shell/tree/model'
-import { $collapsedTreeSides, $hiddenTreePanes, $layoutTree } from '@/components/pane-shell/tree/store'
+import { $collapsedTreeSides, $hiddenTreePanes, $layoutTree, moveTreePane } from '@/components/pane-shell/tree/store'
 import { registry } from '@/contrib/registry'
 import {
   $fileBrowserOpen,
@@ -266,5 +266,30 @@ describe('positional left-side toggle', () => {
     toggleLeftSide()
     expect($collapsedTreeSides.get().has('left')).toBe(false)
     expect($leftSideOpen.get()).toBe(true)
+  })
+
+  it('promotes dragging a sidebar pane onto left/right of workspace inside a column split into a real collapsible root-row sidebar', () => {
+    $panesFlipped.set(false)
+    $layoutTree.set(
+      split(
+        'row',
+        [
+          split('column', [group(['workspace'], { id: 'grp-main' }), group(['terminal'], { id: 'grp-term' })], [3, 1], 'spl-center'),
+          group(['sessions'], { id: 'grp-sessions' })
+        ],
+        [3, 1],
+        'spl-root'
+      )
+    )
+
+    expect($layoutHasLeftSide.get()).toBe(false)
+
+    // Dragging sessions onto the left edge of workspace (nested inside spl-center)
+    // must create a root-row left sidebar rather than trapping it inside spl-center.
+    moveTreePane('sessions', { groupId: 'grp-main', pos: 'left' })
+
+    expect($layoutHasLeftSide.get()).toBe(true)
+    toggleLeftSide()
+    expect(Boolean(groupOf('sessions')?.minimized)).toBe(true)
   })
 })

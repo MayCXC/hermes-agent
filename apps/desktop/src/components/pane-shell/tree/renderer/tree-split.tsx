@@ -40,7 +40,7 @@ import { usePortalShell } from '@/store/shell-variant'
 
 import { $layoutEditMode, $layoutEditRevealsHidden } from '../../edit-mode'
 import type { LayoutNode, SplitNode } from '../model'
-import { allPaneIds } from '../model'
+import { allPaneIds, findParentSplit } from '../model'
 import {
   $collapsedTreeSides,
   $hiddenTreePanes,
@@ -301,10 +301,14 @@ export function TreeSplit({
       const fixed = fixedTrackSize(child, axis, trackCtx) !== null
       const zone = fixed ? edgeFixedZone(child, edge, axis, trackCtx) : null
       const zoneEl = zone ? container.querySelector<HTMLElement>(`[data-tree-group="${zone.id}"]`) : null
-      // Clamps live on the zone's split-child WRAPPER (where we render them).
-      // For a nested section this is the INNER flex item, not the seam partner.
+      // Clamps live on the zone's split-child WRAPPER when the zone's own
+      // parent split runs along THIS sash's axis (e.g. Review/Files inside a
+      // nested horizontal rail). When the zone lives inside a cross-axis split
+      // (e.g. stacked inside a column split), its width comes from the outer
+      // wrapper — mutating `zoneItem.style.flexBasis` would corrupt its HEIGHT.
       const zoneItem = zoneEl?.parentElement ?? wrapper
-      const cs = window.getComputedStyle(zoneItem)
+      const zoneSameAxis = zoneItem === wrapper || Boolean(zone && findParentSplit(child, zone.id)?.orientation === axis)
+      const cs = window.getComputedStyle(zoneSameAxis ? zoneItem : wrapper)
       // A tool panel (terminal / logs) may be dragged down to its collapsed
       // header — the generic 80px floor is not its floor. Below that the
       // release minimizes the zone instead of leaving a useless sliver.
@@ -327,7 +331,8 @@ export function TreeSplit({
         floor,
         // The flex item the release commit resizes: the seam partner itself
         // for a direct group, the inner zone wrapper for a nested section.
-        zoneItem
+        zoneItem,
+        zoneSameAxis
       }
     }
 
@@ -396,7 +401,7 @@ export function TreeSplit({
       for (let donorIndex = partnerIndex; donorIndex >= 0 && donorIndex < sashTracks.length; donorIndex += toward) {
         const donor = sashTracks[donorIndex]
 
-        if (!donor.visible) {
+        if (!donor.visible || donor.minimized) {
           continue
         }
 
@@ -558,10 +563,15 @@ export function TreeSplit({
 
           if (track.fixed) {
             // Fixed tracks plan in zone space. A nested section's wrapper moves
-            // by the zone's delta from its own width. For a direct group both
-            // are one element, and the second write leaves it at `px`.
+            // by the zone's delta from its own width. Only update `zoneItem`
+            // when its parent split runs along the same axis — a cross-axis
+            // child stretches automatically and setting its flexBasis mutates
+            // the orthogonal dimension (height during a horizontal drag).
             track.element.style.flexBasis = `${track.wrapperSize + px - track.initial}px`
-            track.zoneItem.style.flexBasis = `${px}px`
+
+            if (track.zoneSameAxis) {
+              track.zoneItem.style.flexBasis = `${px}px`
+            }
           } else {
             track.element.style.flex = `0 1 ${px}px`
           }

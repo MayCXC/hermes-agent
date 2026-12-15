@@ -227,4 +227,71 @@ describe('TreeSplit nested section sash preview', () => {
     expect($paneStates.get().files?.widthOverride).toBeUndefined()
     expect(section.style.flexBasis).not.toBe('434px')
   })
+
+  it('widens a column split with a flex editor over a minimized terminal via flex weights without mutating terminal flexBasis', () => {
+    disposers.push(
+      registry.register({
+        area: 'panes',
+        data: { minWidth: '22rem', placement: 'main' },
+        id: 'preview-tile:file:doc.ts',
+        render: () => null,
+        title: 'doc.ts'
+      }),
+      registry.register({
+        area: 'panes',
+        data: { height: '20vh', placement: 'bottom' },
+        id: 'terminal',
+        render: () => null,
+        title: 'Terminal'
+      })
+    )
+
+    const tree = split(
+      'row',
+      [
+        group(['workspace'], { id: 'grp-main' }),
+        split(
+          'column',
+          [
+            group(['preview-tile:file:doc.ts'], { id: 'grp-editor' }),
+            group(['terminal'], { id: 'grp-terminal', minimized: true })
+          ],
+          [3, 1],
+          'spl-editor'
+        )
+      ],
+      [1, 1],
+      'spl-root'
+    )
+
+    $layoutTree.set(tree)
+    render(
+      <MemoryRouter>
+        <TreeSplit node={tree} root rootRow />
+      </MemoryRouter>
+    )
+
+    const container = globalThis.document.querySelector<HTMLElement>('[data-tree-split="spl-root"]')!
+    const [workspace, editorCol] = [...container.children] as HTMLElement[]
+    const termItem = globalThis.document.querySelector<HTMLElement>('[data-tree-group="grp-terminal"]')!
+      .parentElement as HTMLElement
+
+    // The column split stays FLEX (not crushed to 1.75rem fixed width).
+    expect(editorCol.style.flex).not.toContain('1.75rem')
+
+    setWidth(container, 1000)
+    setWidth(workspace, 500)
+    setWidth(editorCol, 500)
+
+    const sash = editorCol.querySelector('[role="separator"]')!
+
+    fireEvent.pointerDown(sash, { button: 0, clientX: 500, pointerId: 1, pointerType: 'mouse' })
+    fireEvent.pointerMove(window, { clientX: 350, pointerId: 1, pointerType: 'mouse' })
+
+    expect(editorCol.style.flex).toBe('0 1 650px')
+    expect(termItem.style.flexBasis).toBe('auto')
+
+    fireEvent.pointerUp(window, { clientX: 350, pointerId: 1, pointerType: 'mouse' })
+    expect($paneStates.get().terminal?.widthOverride).toBeUndefined()
+  })
 })

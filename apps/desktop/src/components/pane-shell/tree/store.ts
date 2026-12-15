@@ -35,11 +35,13 @@ import {
   type GroupNode,
   insertAtGroup,
   isLayoutNode,
+  isWorkspaceSurface,
   type LayoutNode,
   mergeZonesWithPane as mergeZonesWithPaneOp,
   migratePersistedTree,
   mirrorTreeHorizontal,
   movePane as movePaneOp,
+  movePanesBesideRootColumn,
   movePanes as movePanesOp,
   normalize,
   removePane,
@@ -887,15 +889,10 @@ export function removeTreePane(paneId: string) {
  *  Usually the root itself (Default, Focus); in a column-root layout (Terminal
  *  deck, Quad) it's the row child that holds sessions/workspace/files. Returns
  *  null when the tree has no row split with side-eligible panes. */
-const isWorkspaceSurface = (id: string) => id === 'workspace' || id.startsWith('session-tile:') || id.startsWith('route-tile:')
+const placementOfPane = (id: string) => (registry.getArea('panes').find(c => c.id === id)?.data as { placement?: string } | undefined)?.placement
 
 function mainMatcher(hasWorkspace: boolean): (id: string) => boolean {
-  if (hasWorkspace) {
-    return isWorkspaceSurface
-  }
-
-  const panes = registry.getArea('panes')
-  return id => (panes.find(p => p.id === id)?.data as { placement?: string } | undefined)?.placement === 'main'
+  return hasWorkspace ? isWorkspaceSurface : id => placementOfPane(id) === 'main'
 }
 
 export function rootRow(): SplitNode | null {
@@ -1662,7 +1659,7 @@ export function moveTreePane(paneId: string, target: { groupId: string; pos: Dro
     return
   }
 
-  const next = movePaneOp(tree, paneId, target)
+  const next = movePanesBesideRootColumn(tree, [paneId], target, rootRow()?.id ?? null, { activeId: paneId, isCollapse: isCollapsePane, placementOf: placementOfPane }) ?? movePaneOp(tree, paneId, target)
 
   // movePane returns the SAME root for no-op drops ("stays here") — only a
   // real move customizes the preset or pins the pane as user-placed.
@@ -1748,7 +1745,7 @@ export function moveTreePanes(
     return
   }
 
-  const next = movePanesOp(tree, paneIds, target, activeId)
+  const next = movePanesBesideRootColumn(tree, paneIds, target, rootRow()?.id ?? null, { activeId, isCollapse: isCollapsePane, placementOf: placementOfPane }) ?? movePanesOp(tree, paneIds, target, activeId)
 
   if (next !== tree) {
     commit(next)

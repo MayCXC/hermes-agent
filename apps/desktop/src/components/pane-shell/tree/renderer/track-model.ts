@@ -335,7 +335,18 @@ export function fixedTrackSize(node: LayoutNode, axis: 'row' | 'column', ctx: Tr
   }
 
   const visible = node.children.filter(child => !subtreeGone(child, ctx))
-  const sizes = visible.map(child => fixedTrackSize(child, axis, ctx))
+  // A minimized zone collapses ONLY along its parent split's orientation: a
+  // bottom terminal collapsed inside a column split is 1.75rem TALL, not
+  // 1.75rem WIDE. Returning MINIMIZED_TRACK across the orthogonal axis turned
+  // `ColumnSplit([Editor (flex), Terminal (minimized)])` into a 1.75rem-wide
+  // fixed column and crushed the editor to its minimum width.
+  const sizes = visible.map(child =>
+    child.type === 'group' && child.minimized
+      ? node.orientation === axis
+        ? MINIMIZED_TRACK
+        : null
+      : fixedTrackSize(child, axis, ctx)
+  )
 
   if (node.orientation === axis) {
     if (sizes.length === 0 || sizes.some(size => size === null)) {
@@ -407,6 +418,10 @@ export function edgeFixedZone(
   ctx: TrackContext
 ): GroupNode | null {
   if (node.type === 'group') {
+    if (node.minimized) {
+      return null
+    }
+
     return fixedTrackSize(node, axis, ctx) !== null ? node : null
   }
 

@@ -464,6 +464,98 @@ export function movePanes(
   return shapeSignature(next) === shapeSignature(root) ? root : next
 }
 
+/** Main workspace surfaces (the primary chat or session/route tiles — not
+ *  side-docked `placement: 'main'` panes like Routines or Browser previews). */
+export const isWorkspaceSurface = (id: string): boolean =>
+  id === 'workspace' || id.startsWith('session-tile:') || id.startsWith('route-tile:')
+
+/**
+ * Splice `paneIds` directly into the root row beside the column holding
+ * `targetGroupId` (left or right). Prevents standing sidebars dragged onto a
+ * chat pane wrapped in a column split (e.g. `ColumnSplit([workspace, terminal])`)
+ * from landing trapped inside that column instead of becoming a real sidebar.
+ */
+export function movePanesBesideRootColumn(
+  root: LayoutNode,
+  paneIds: readonly string[],
+  target: { groupId: string; pos: DropPosition },
+  rootRowId: string | null,
+  options: { activeId?: string; isCollapse: (id: string) => boolean; placementOf: (id: string) => string | undefined }
+): LayoutNode | null {
+  const isSidebar = (id: string) => {
+    if (isWorkspaceSurface(id) || options.isCollapse(id)) {
+      return false
+    }
+    const placement = options.placementOf(id)
+    return placement === 'left' || placement === 'right' || id === 'routines' || id.endsWith(':routines')
+  }
+
+  if ((target.pos !== 'left' && target.pos !== 'right') || !rootRowId || !paneIds.every(isSidebar)) {
+    return null
+  }
+
+  if (!findGroup(root, target.groupId)?.panes.some(isWorkspaceSurface)) {
+    return null
+  }
+
+  const activeId = options.activeId ?? paneIds[0] ?? ''
+  let without: LayoutNode | null = root
+
+  for (const id of paneIds) {
+    without = without && removePane(without, id)
+  }
+
+  if (!without || !findGroup(without, target.groupId)) {
+    return null
+  }
+
+  const spliceRow = (node: LayoutNode): LayoutNode | null => {
+    if (node.type !== 'split') {
+      return null
+    }
+
+    if (node.id === rootRowId && node.orientation === 'row') {
+      const idx = node.children.findIndex(child => Boolean(findGroup(child, target.groupId)))
+
+      if (idx < 0 || node.children[idx].type === 'group') {
+        return null
+      }
+
+      const added = group([...paneIds], { active: paneIds.includes(activeId) ? activeId : paneIds[0] })
+      const at = target.pos === 'left' ? idx : idx + 1
+      const children = [...node.children.slice(0, at), added, ...node.children.slice(at)]
+      const weights = [...node.weights.slice(0, at), 1, ...node.weights.slice(at)]
+
+      return { ...node, children, weights }
+    }
+
+    let replaced = false
+    const children = node.children.map(child => {
+      const next = spliceRow(child)
+
+      if (next) {
+        replaced = true
+
+        return next
+      }
+
+      return child
+    })
+
+    return replaced ? { ...node, children } : null
+  }
+
+  const spliced = spliceRow(without)
+
+  if (!spliced) {
+    return null
+  }
+
+  const next = normalize(spliced)
+
+  return next && shapeSignature(next) !== shapeSignature(root) ? next : root
+}
+
 /** Group ids of every leaf under a node, in tree order. */
 export function groupLeafIds(node: LayoutNode): string[] {
   return node.type === 'group' ? [node.id] : node.children.flatMap(groupLeafIds)

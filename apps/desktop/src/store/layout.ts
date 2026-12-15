@@ -615,7 +615,14 @@ function togglePhysicalSideSplit(side: TreeSide): void {
   restoreHiddenTreeSideTabs(side)
 
   if (!sideColumnShown(side)) {
-    const openSide = side === sidebarSide() ? setSidebarOpen : setFileBrowserOpen
+    const openSide =
+      paneRootSide(FILE_BROWSER_PANE_ID) === side
+        ? setFileBrowserOpen
+        : paneRootSide(CHAT_SIDEBAR_PANE_ID) === side
+          ? setSidebarOpen
+          : side === sidebarSide()
+            ? setSidebarOpen
+            : setFileBrowserOpen
 
     openSide(true)
   }
