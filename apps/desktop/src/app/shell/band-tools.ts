@@ -2,11 +2,11 @@ import { useStore } from '@nanostores/react'
 import { computed } from 'nanostores'
 
 import { $widthClass } from '@/app/redesign/breakpoints'
-import { $narrowViewport } from '@/components/pane-shell/tree/store'
+import { $layoutTree, $narrowViewport } from '@/components/pane-shell/tree/store'
 import { $chromiumAppWindow } from '@/lib/keybinds/app-window'
 import { canUseHud } from '@/store/hud'
 import { $interfaceMode, type InterfaceMode } from '@/store/interface-mode'
-import { $leftSideOpen } from '@/store/layout'
+import { $layoutHasLeftSide, $layoutHasRightSide, $leftSideOpen } from '@/store/layout'
 import { $portalShell } from '@/store/shell-variant'
 import { $titlebarAppActionsSide, type BandToolId, titlebarAppActionsClusterCounts } from '@/store/titlebar-app-actions'
 
@@ -36,16 +36,21 @@ export function useBandHiddenTools(): ReadonlySet<BandToolId> {
   const portal = useStore($portalShell)
   const compact = useStore($widthClass) === 'compact'
   const narrow = useStore($narrowViewport)
+  const hasTree = useStore($layoutTree) !== null
+  const hasLeftSide = useStore($layoutHasLeftSide)
+  const hasRightSide = useStore($layoutHasRightSide)
   const workspacePage = useStore($workspaceIsPage)
   const mode = useStore($interfaceMode)
   const reveal = useStore($sidebarRevealSurface)
   const appWindow = useStore($chromiumAppWindow)
   const portalCompact = portal && compact
   const noHistory = !portal || !bandOffersHistory(compact, appWindow)
+  const classicWideTree = !portal && !narrow && hasTree
 
   // Below wide the sidebar button is the band's menu: the chat sidebar as a sheet, and on a
   // compact page (no rail) the rail as one; a medium page keeps its rail and needs none. A wide
-  // band carries it only where the reveal surface is the band.
+  // band carries it only where the reveal surface is the band. In the classic wide shell, hide
+  // either edge toggle when no collapsible column sits on that side of main.
   const hidden: Record<BandToolId, boolean> = {
     'agent-settings': !portal || workspacePage,
     'flip-panes': portalCompact,
@@ -53,21 +58,29 @@ export function useBandHiddenTools(): ReadonlySet<BandToolId> {
     'history-forward': noHistory,
     hud: !canUseHud(),
     layout: portalCompact,
-    'right-sidebar': false,
+    'right-sidebar': classicWideTree && !hasRightSide,
     settings: portal,
-    sidebar: portal && (narrow ? workspacePage && !compact : reveal !== 'band')
+    sidebar: portal ? (narrow ? workspacePage && !compact : reveal !== 'band') : classicWideTree && !hasLeftSide
   }
 
   return new Set((Object.keys(hidden) as BandToolId[]).filter(id => hidden[id]))
 }
 
-/** The titlebar's app-action cluster counts for this window. The redesign leaves out the band tools
- *  it hides (useBandHiddenTools), so the width reservation never holds a phantom slot; classic
- *  counts every tool its mode shows. */
+/** The titlebar's app-action cluster counts for this window. Both shells drop tools hidden by
+ *  `useBandHiddenTools`, so a hidden sidebar toggle never reserves a phantom titlebar slot. */
 export function useTitlebarClusterCounts(leftExtras: number, mode: InterfaceMode): { left: number; right: number } {
   const side = useStore($titlebarAppActionsSide)
   const portal = useStore($portalShell)
   const hidden = useBandHiddenTools()
 
-  return titlebarAppActionsClusterCounts(side, leftExtras, 0, mode, portal ? hidden : undefined)
+  if (portal) {
+    return titlebarAppActionsClusterCounts(side, leftExtras, 0, mode, hidden)
+  }
+
+  const base = titlebarAppActionsClusterCounts(side, leftExtras, 0, mode)
+
+  return {
+    left: Math.max(0, base.left - Number(hidden.has('sidebar'))),
+    right: Math.max(0, base.right - Number(mode === 'advanced' && hidden.has('right-sidebar')))
+  }
 }

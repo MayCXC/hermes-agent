@@ -1,7 +1,7 @@
 import { atom, computed, type ReadableAtom, type WritableAtom } from 'nanostores'
 
 import { togglePaneReveal } from '@/components/pane-shell'
-import { allPaneIds, type GroupNode, type LayoutNode } from '@/components/pane-shell/tree/model'
+import { allPaneIds, type GroupNode, isWorkspaceSurface, type LayoutNode } from '@/components/pane-shell/tree/model'
 import {
   $collapsedTreeSides,
   $hiddenTreePanes,
@@ -789,7 +789,7 @@ function sideChildren(side: TreeSide): LayoutNode[] {
 function soleSideGroup(side: TreeSide): GroupNode | null {
   const children = sideChildren(side)
 
-  if (children.length === 1 && children[0].type === 'group' && !children[0].panes.some(isMainSurface)) {
+  if (children.length === 1 && children[0].type === 'group' && !children[0].panes.some(isWorkspaceSurface)) {
     return children[0]
   }
 
@@ -815,11 +815,11 @@ function rightSideGroup(): GroupNode | null {
   const row = rootRow()
   const edge = row?.children.at(-1)
 
-  if (!row || edge?.type !== 'group' || edge.panes.some(isMainSurface)) {
+  if (!row || edge?.type !== 'group' || edge.panes.some(isWorkspaceSurface)) {
     return null
   }
 
-  return row.children.some(child => allPaneIds(child).some(isMainSurface)) ? edge : null
+  return row.children.some(child => allPaneIds(child).some(isWorkspaceSurface)) ? edge : null
 }
 
 // The POSITIONAL left side, derived from the live tree — the mirror of
@@ -829,11 +829,11 @@ function leftSideGroup(): GroupNode | null {
   const row = rootRow()
   const edge = row?.children.at(0)
 
-  if (!row || edge?.type !== 'group' || edge.panes.some(isMainSurface)) {
+  if (!row || edge?.type !== 'group' || edge.panes.some(isWorkspaceSurface)) {
     return null
   }
 
-  return row.children.some(child => allPaneIds(child).some(isMainSurface)) ? edge : null
+  return row.children.some(child => allPaneIds(child).some(isWorkspaceSurface)) ? edge : null
 }
 
 // Shown-state for the positional left column, same shape as rightSideShown.
@@ -880,13 +880,6 @@ function rightSideShown(group: GroupNode): boolean {
   const side = paneRootSide(allPaneIds(group)[0])
 
   return !group.minimized && !(side && $collapsedTreeSides.get().has(side)) && shownPanesInGroup(group).length > 0
-}
-
-// Is `paneId` a main surface (the workspace or a session/route tile)? Those
-// mark THE main column; preview tiles share `placement: 'main'` with them but
-// are docked side surfaces, which is exactly why the positional walk exists.
-function isMainSurface(paneId: string): boolean {
-  return paneId === 'workspace' || paneId.startsWith('session-tile:') || paneId.startsWith('route-tile:')
 }
 
 // "Reveal this file in the file-browser tree" — an absolute path the tree

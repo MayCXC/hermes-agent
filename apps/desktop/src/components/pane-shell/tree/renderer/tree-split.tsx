@@ -49,6 +49,7 @@ import {
   paneRootSide,
   persistTree,
   presetSplitWeights,
+  rootRow as rootRowNode,
   setTreeGroupMinimized,
   setTreeSplitWeights,
   type TreeSide
@@ -157,19 +158,12 @@ export function TreeSplit({
   const axis = node.orientation
 
   // When the root is a column (Terminal deck, Quad), the root ROW — the one
-  // the side-collapse system operates on — is a row child containing main.
-  // Propagate `rootRow` to that child so its `semanticSides` fires.
-  const childRootRow = (child: LayoutNode): boolean => {
-    if (!root || horizontal) {
-      return false
-    }
-
-    if (child.type !== 'split' || child.orientation !== 'row') {
-      return false
-    }
-
-    return allPaneIds(child).some(id => paneChrome(paneFor(id)).placement === 'main')
-  }
+  // the side-collapse system operates on — is resolved through the same
+  // canonical `rootRow()` helper as `paneRootSide`, so placement='main' side
+  // panes (Routines/Browser) never hijack it.
+  const activeRootRowId = root && !horizontal ? (rootRowNode()?.id ?? null) : null
+  const childRootRow = (child: LayoutNode): boolean =>
+    Boolean(activeRootRowId && child.type === 'split' && child.orientation === 'row' && child.id === activeRootRowId)
 
   // A pane leaves the grid when its contribution isn't registered (yet) — a
   // runtime plugin's pane collapses until the plugin loads, then appears; no
@@ -614,9 +608,12 @@ export function TreeSplit({
         previewPlan(plan)
 
         if (fold) {
-          const { element, zoneItem } = sashTracks[fold.index]
+          const { element, zoneItem, zoneSameAxis } = sashTracks[fold.index]
           element.style.minWidth = '0px'
-          zoneItem.style.minWidth = '0px'
+
+          if (zoneSameAxis) {
+            zoneItem.style.minWidth = '0px'
+          }
         }
       }
 

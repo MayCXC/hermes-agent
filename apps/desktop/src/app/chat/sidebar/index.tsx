@@ -1655,7 +1655,7 @@ export function ChatSidebar({
                 open
                 pinned={false}
                 preserveOrder
-                rootClassName="min-h-32 flex-1 overflow-hidden p-0"
+                rootClassName="min-h-32 flex-1 overflow-hidden p-0 compact:h-56 compact:flex-none sidebar-short:h-56 sidebar-short:flex-none"
                 sessions={searchResults}
                 showProfileTags={showAllProfiles}
               />

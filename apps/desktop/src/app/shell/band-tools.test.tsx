@@ -2,7 +2,8 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 
-import { $narrowViewport } from '@/components/pane-shell/tree/store'
+import { group, split } from '@/components/pane-shell/tree/model'
+import { $layoutTree, $narrowViewport } from '@/components/pane-shell/tree/store'
 import { $interfaceMode, type InterfaceMode, setInterfaceMode } from '@/store/interface-mode'
 import { setSidebarOpen } from '@/store/layout'
 import { $shellChoice } from '@/store/shell-variant'
@@ -31,6 +32,7 @@ afterEach(() => {
   setInterfaceMode(previousMode)
   $widthClass.set('wide')
   $narrowViewport.set(false)
+  $layoutTree.set(null)
   $shellChoice.set(null)
   setTitlebarAppActionsSide(TITLEBAR_APP_ACTIONS_DEFAULT)
 })
@@ -80,4 +82,21 @@ it('keeps the layout editor in the band in Simple mode, where the way back to Ad
   // A compact band has no room for it; Settings carries the same switch.
   act(() => $widthClass.set('compact'))
   expect(result.current.has('layout')).toBe(true)
+})
+
+it('releases hidden sidebar toggle slots in classic wide mode when a side has no column', () => {
+  $shellChoice.set(false)
+  $layoutTree.set(split('row', [group(['workspace']), group(['sessions'])]))
+
+  const { result } = renderHook(() => useTitlebarClusterCounts(0, 'advanced'))
+
+  // No column left of main -> left sidebar toggle hidden, zero left slots reserved.
+  expect(result.current.left).toBe(0)
+  expect(result.current.right).toBe(5)
+
+  act(() => $layoutTree.set(split('row', [group(['sessions']), group(['workspace'])])))
+
+  // No column right of main -> right sidebar toggle hidden, left restored.
+  expect(result.current.left).toBe(1)
+  expect(result.current.right).toBe(4)
 })

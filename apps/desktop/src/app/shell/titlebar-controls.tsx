@@ -14,7 +14,6 @@ import { paneChrome } from '@/components/pane-shell/tree/renderer/track-model'
 import {
   $dismissedPanes,
   $hiddenTreePanes,
-  $layoutTree,
   $narrowViewport,
   resetLayoutTree,
   restoreTreePane
@@ -35,8 +34,6 @@ import { recordAction } from '@/store/desktop-metrics'
 import { toggleHud } from '@/store/hud'
 import { $interfaceMode, shownInMode, type Tiered } from '@/store/interface-mode'
 import {
-  $layoutHasLeftSide,
-  $layoutHasRightSide,
   $leftSideOpen,
   $panesFlipped,
   $rightSideOpen,
@@ -256,32 +253,17 @@ export function useSidebarEdges(): { left: SidebarEdge; right: SidebarEdge } {
   }
 }
 
-function useRightSidebarHidden(): boolean {
-  const narrow = useStore($narrowViewport)
-  const hasTree = useStore($layoutTree) !== null
-  const hasRightSide = useStore($layoutHasRightSide)
-
-  return !narrow && hasTree && !hasRightSide
-}
-
 /** The band's sidebar button: the docked toggle, below wide the menu that opens the chat sidebar
  *  as a sheet, and on a compact page (no chat sidebar, no rail) the menu that opens the rail. */
 function useBandMenuTool(
   portal: boolean,
   leftEdge: SidebarEdge
 ): Pick<TitlebarTool, 'expanded' | 'hidden' | 'icon' | 'onSelect'> {
-  const hiddenByBand = useBandHiddenTools().has('sidebar')
-  const narrow = useStore($narrowViewport)
-  const hasTree = useStore($layoutTree) !== null
-  const hasLeftSide = useStore($layoutHasLeftSide)
+  const hidden = useBandHiddenTools().has('sidebar')
   const compact = useStore($widthClass) === 'compact' && portal
   const workspacePage = useStore($workspaceIsPage)
   const openSheet = useStore($openSheet)
   const navSheet = compact && workspacePage
-  // In the classic wide shell, hide the upper-left sidebar button when no column
-  // sits left of main (e.g. sessions moved to the right) rather than leaving a
-  // dead or cross-side toggle in the top-left corner.
-  const hidden = hiddenByBand || (!portal && !narrow && hasTree && !hasLeftSide)
 
   return {
     expanded: navSheet ? openSheet === 'nav' : leftEdge.expanded,
@@ -459,7 +441,7 @@ function ClassicTitlebarControls({ leftTools = [], tools = [], onOpenSettings }:
     ...TITLEBAR_FIXED_TOOLS['right-sidebar'],
     actionId: 'view.toggleRightSidebar',
     badge: panesFlipped ? unreadBadge : undefined,
-    hidden: useRightSidebarHidden(),
+    hidden: bandHidden.has('right-sidebar'),
     icon: <TitlebarIcon name="layout-sidebar-right" />,
     id: 'right-sidebar',
     expanded: rightEdge.expanded,

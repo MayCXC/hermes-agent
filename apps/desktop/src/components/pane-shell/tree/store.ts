@@ -1297,7 +1297,7 @@ function adoptMissingPanes(
 ): LayoutNode {
   const panes = registry.getArea('panes')
   const hintOf = (paneId: string) => panes.find(c => c.id === paneId)?.data as AdoptPaneHint | undefined
-  const mainId = panes.find(c => hintOf(c.id)?.placement === 'main')?.id ?? 'workspace'
+  const mainId = panes.find(c => isWorkspaceSurface(c.id))?.id ?? panes.find(c => hintOf(c.id)?.placement === 'main')?.id ?? 'workspace'
 
   return adoptMissingPanesFromSource(target, source, hintOf, skip, { mainPaneId: mainId, preserveSingleGroup })
 }
