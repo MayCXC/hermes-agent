@@ -616,9 +616,9 @@ function togglePhysicalSideSplit(side: TreeSide): void {
 
   if (!sideColumnShown(side)) {
     const openSide =
-      paneRootSide(FILE_BROWSER_PANE_ID) === side
+      paneRootSide(FILES_PANE_ID) === side
         ? setFileBrowserOpen
-        : paneRootSide(CHAT_SIDEBAR_PANE_ID) === side
+        : paneRootSide('sessions') === side
           ? setSidebarOpen
           : side === sidebarSide()
             ? setSidebarOpen

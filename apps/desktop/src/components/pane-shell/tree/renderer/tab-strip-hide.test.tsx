@@ -11,6 +11,7 @@ import {
   registerPaneCloser,
   setTreeGroupTabStrip,
   tabStripVisibleForGroup,
+  toggleGroupTabStrip,
   toggleTargetZoneTabStrip
 } from '../store'
 
@@ -115,5 +116,25 @@ describe('tab strip hide grammar', () => {
 
     expect(toggleTargetZoneTabStrip()).toBe('always')
     expect(tabStripVisibleForGroup(groupNode())).toBe(true)
+  })
+
+  it('hides a lone stacked side pane tab strip on the first toggleGroupTabStrip call with opts', () => {
+    disposers.push(
+      registry.register({ area: 'panes', data: { placement: 'left' }, id: 'sessions', render: () => null, title: 'Sessions' }),
+      registry.register({ area: 'panes', data: { placement: 'left' }, id: 'bots', render: () => null, title: 'Bots' })
+    )
+    const stacked = split('column', [group(['sessions'], { id: 'grp-sessions' }), group(['bots'], { id: 'grp-bots' })])
+    $layoutTree.set(stacked)
+
+    const sessionsGroup = stacked.children[0] as GroupNode
+    expect(tabStripVisibleForGroup(sessionsGroup)).toBe(true)
+
+    const next = toggleGroupTabStrip(sessionsGroup, {
+      active: 'sessions',
+      paneFor: id => registry.getArea('panes').find(c => c.id === id),
+      shown: ['sessions']
+    })
+
+    expect(next).toBe('never')
   })
 })

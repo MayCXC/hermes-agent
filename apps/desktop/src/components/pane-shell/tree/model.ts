@@ -469,6 +469,72 @@ export function movePanes(
 export const isWorkspaceSurface = (id: string): boolean =>
   id === 'workspace' || id.startsWith('session-tile:') || id.startsWith('route-tile:')
 
+const atOuterHorizontalEdge = (node: LayoutNode, groupId: string, pos: 'left' | 'right'): boolean => {
+  if (node.type === 'group') {
+    return node.id === groupId
+  }
+
+  if (node.orientation === 'column') {
+    return node.children.some(child => atOuterHorizontalEdge(child, groupId, pos))
+  }
+
+  const edgeChild = pos === 'left' ? node.children[0] : node.children.at(-1)
+
+  return Boolean(edgeChild && atOuterHorizontalEdge(edgeChild, groupId, pos))
+}
+
+const spliceIntoRow = (
+  row: SplitNode,
+  added: GroupNode,
+  targetGroupId: string,
+  pos: 'left' | 'right'
+): SplitNode | null => {
+  const idx = row.children.findIndex(child => Boolean(findGroup(child, targetGroupId)))
+
+  if (idx < 0 || row.children[idx].type === 'group' || !atOuterHorizontalEdge(row.children[idx], targetGroupId, pos)) {
+    return null
+  }
+
+  const at = pos === 'left' ? idx : idx + 1
+
+  return {
+    ...row,
+    children: [...row.children.slice(0, at), added, ...row.children.slice(at)],
+    weights: [...row.weights.slice(0, at), 1, ...row.weights.slice(at)]
+  }
+}
+
+const spliceBesideRootColumn = (
+  without: LayoutNode,
+  added: GroupNode,
+  targetGroupId: string,
+  pos: 'left' | 'right'
+): LayoutNode | null => {
+  if (without.type !== 'split') {
+    return null
+  }
+
+  if (without.orientation === 'row') {
+    return spliceIntoRow(without, added, targetGroupId, pos)
+  }
+
+  const rowIdx = without.children.findIndex(
+    child => child.type === 'split' && child.orientation === 'row' && Boolean(findGroup(child, targetGroupId))
+  )
+
+  if (rowIdx >= 0) {
+    const nextRow = spliceIntoRow(without.children[rowIdx] as SplitNode, added, targetGroupId, pos)
+
+    return nextRow ? { ...without, children: without.children.map((c, i) => (i === rowIdx ? nextRow : c)) } : null
+  }
+
+  if (!atOuterHorizontalEdge(without, targetGroupId, pos)) {
+    return null
+  }
+
+  return split('row', pos === 'left' ? [added, without] : [without, added], pos === 'left' ? [1, 3] : [3, 1])
+}
+
 /**
  * Splice `paneIds` directly into the root row beside the column holding
  * `targetGroupId` (left or right). Prevents standing sidebars dragged onto a
@@ -479,18 +545,23 @@ export function movePanesBesideRootColumn(
   root: LayoutNode,
   paneIds: readonly string[],
   target: { groupId: string; pos: DropPosition },
-  rootRowId: string | null,
-  options: { activeId?: string; isCollapse: (id: string) => boolean; placementOf: (id: string) => string | undefined }
+  options: {
+    activeId?: string
+    chromeOf: (id: string) => { dockPos?: string; placement?: string; width?: string }
+    isCollapse: (id: string) => boolean
+  }
 ): LayoutNode | null {
   const isSidebar = (id: string) => {
     if (isWorkspaceSurface(id) || options.isCollapse(id)) {
       return false
     }
-    const placement = options.placementOf(id)
-    return placement === 'left' || placement === 'right' || id === 'routines' || id.endsWith(':routines')
+
+    const { dockPos, placement, width } = options.chromeOf(id)
+
+    return placement === 'left' || placement === 'right' || (Boolean(width) && (dockPos === 'left' || dockPos === 'right'))
   }
 
-  if ((target.pos !== 'left' && target.pos !== 'right') || !rootRowId || !paneIds.every(isSidebar)) {
+  if ((target.pos !== 'left' && target.pos !== 'right') || !paneIds.every(isSidebar)) {
     return null
   }
 
@@ -498,7 +569,6 @@ export function movePanesBesideRootColumn(
     return null
   }
 
-  const activeId = options.activeId ?? paneIds[0] ?? ''
   let without: LayoutNode | null = root
 
   for (const id of paneIds) {
@@ -509,43 +579,9 @@ export function movePanesBesideRootColumn(
     return null
   }
 
-  const spliceRow = (node: LayoutNode): LayoutNode | null => {
-    if (node.type !== 'split') {
-      return null
-    }
-
-    if (node.id === rootRowId && node.orientation === 'row') {
-      const idx = node.children.findIndex(child => Boolean(findGroup(child, target.groupId)))
-
-      if (idx < 0 || node.children[idx].type === 'group') {
-        return null
-      }
-
-      const added = group([...paneIds], { active: paneIds.includes(activeId) ? activeId : paneIds[0] })
-      const at = target.pos === 'left' ? idx : idx + 1
-      const children = [...node.children.slice(0, at), added, ...node.children.slice(at)]
-      const weights = [...node.weights.slice(0, at), 1, ...node.weights.slice(at)]
-
-      return { ...node, children, weights }
-    }
-
-    let replaced = false
-    const children = node.children.map(child => {
-      const next = spliceRow(child)
-
-      if (next) {
-        replaced = true
-
-        return next
-      }
-
-      return child
-    })
-
-    return replaced ? { ...node, children } : null
-  }
-
-  const spliced = spliceRow(without)
+  const activeId = options.activeId ?? paneIds[0] ?? ''
+  const added = group([...paneIds], { active: paneIds.includes(activeId) ? activeId : paneIds[0] })
+  const spliced = spliceBesideRootColumn(without, added, target.groupId, target.pos)
 
   if (!spliced) {
     return null

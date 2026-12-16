@@ -213,7 +213,7 @@ const PROJECT_TREE_WARM_MS = 2_000
 const COMPACT_FLAT =
   'compact:max-h-none compact:overflow-visible sidebar-short:max-h-none sidebar-short:overflow-visible'
 const SIDEBAR_CONTENT_SCROLL =
-  'gap-0 overflow-hidden bg-transparent px-2.5 compact:overflow-y-auto compact:overflow-x-hidden compact:overscroll-contain compact:scrollbar-fade compact:[scrollbar-gutter:stable] sidebar-short:overflow-y-auto sidebar-short:overflow-x-hidden sidebar-short:overscroll-contain sidebar-short:scrollbar-fade sidebar-short:[scrollbar-gutter:stable]'
+  'gap-0 overflow-hidden bg-transparent px-2.5 compact:overflow-y-auto compact:overflow-x-hidden compact:overscroll-contain compact:[scrollbar-gutter:stable] sidebar-short:overflow-y-auto sidebar-short:overflow-x-hidden sidebar-short:overscroll-contain sidebar-short:[scrollbar-gutter:stable]'
 const SESSION_LIST_SCROLL =
   'flex min-h-0 flex-1 flex-col pb-1.75 compact:min-h-auto compact:flex-none compact:overflow-visible compact:[scrollbar-gutter:auto] sidebar-short:min-h-auto sidebar-short:flex-none sidebar-short:overflow-visible sidebar-short:[scrollbar-gutter:auto]'
 

@@ -285,11 +285,63 @@ describe('positional left-side toggle', () => {
     expect($layoutHasLeftSide.get()).toBe(false)
 
     // Dragging sessions onto the left edge of workspace (nested inside spl-center)
-    // must create a root-row left sidebar rather than trapping it inside spl-center.
+    // must create a full-height root-row left sidebar beside spl-center, even when
+    // removing sessions unwraps the 2-column root row first.
     moveTreePane('sessions', { groupId: 'grp-main', pos: 'left' })
 
+    const promoted = $layoutTree.get()
+    expect(promoted?.type).toBe('split')
+    expect(promoted?.type === 'split' && promoted.orientation).toBe('row')
+    expect(promoted?.type === 'split' && promoted.children[0].type === 'group' && promoted.children[0].panes).toEqual([
+      'sessions'
+    ])
+    expect(promoted?.type === 'split' && promoted.children[1].id).toBe('spl-center')
     expect($layoutHasLeftSide.get()).toBe(true)
     toggleLeftSide()
     expect(Boolean(groupOf('sessions')?.minimized)).toBe(true)
+  })
+
+  it('keeps an inner-edge drop between side-by-side chats inside the column instead of promoting outside it', () => {
+    $layoutTree.set(
+      split('row', [
+        split(
+          'column',
+          [
+            split('row', [group(['workspace'], { id: 'grp-main' }), group(['session-tile:2'], { id: 'grp-chat2' })]),
+            group(['terminal'], { id: 'grp-term' })
+          ],
+          [3, 1],
+          'spl-center'
+        ),
+        group(['sessions'], { id: 'grp-sessions' })
+      ])
+    )
+
+    moveTreePane('sessions', { groupId: 'grp-main', pos: 'right' })
+
+    // Dropping onto the inner right edge of workspace (between workspace and session-tile:2)
+    // stays inside spl-center rather than jumping outside session-tile:2.
+    const root = $layoutTree.get()
+    expect(root?.type).toBe('split')
+    expect(root?.type === 'split' && root.orientation).toBe('column')
+  })
+
+  it('reopens files (not sessions) when toggling an all-hidden stacked column whose resident pane is files on the flipped side', () => {
+    $panesFlipped.set(true)
+    setFileBrowserOpen(false)
+    setSidebarOpen(false)
+    $hiddenTreePanes.set(new Set(['files', 'terminal']))
+    $collapsedTreeSides.set(new Set(['right']))
+    $layoutTree.set(
+      split('row', [
+        group(['workspace']),
+        split('column', [group(['files']), group(['terminal'])])
+      ])
+    )
+
+    toggleRightSide()
+
+    expect($fileBrowserOpen.get()).toBe(true)
+    expect($sidebarOpen.get()).toBe(false)
   })
 })

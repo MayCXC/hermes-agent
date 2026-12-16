@@ -889,10 +889,13 @@ export function removeTreePane(paneId: string) {
  *  Usually the root itself (Default, Focus); in a column-root layout (Terminal
  *  deck, Quad) it's the row child that holds sessions/workspace/files. Returns
  *  null when the tree has no row split with side-eligible panes. */
-const placementOfPane = (id: string) => (registry.getArea('panes').find(c => c.id === id)?.data as { placement?: string } | undefined)?.placement
+const chromeOfPane = (id: string) => {
+  const data = registry.getArea('panes').find(c => c.id === id)?.data as { dock?: { pos?: string }; placement?: string; width?: string } | undefined
+  return { dockPos: data?.dock?.pos, placement: data?.placement, width: data?.width }
+}
 
 function mainMatcher(hasWorkspace: boolean): (id: string) => boolean {
-  return hasWorkspace ? isWorkspaceSurface : id => placementOfPane(id) === 'main'
+  return hasWorkspace ? isWorkspaceSurface : id => chromeOfPane(id).placement === 'main'
 }
 
 export function rootRow(): SplitNode | null {
@@ -1471,7 +1474,7 @@ export function adoptContributedPanes(): void {
       | undefined
 
   const placementOf = (paneId: string) => dataOf(paneId)?.placement
-  const mainId = panes.find(c => placementOf(c.id) === 'main')?.id
+  const mainId = panes.find(c => isWorkspaceSurface(c.id))?.id ?? panes.find(c => placementOf(c.id) === 'main')?.id
   const inTree = new Set(allPaneIds(tree))
   const dismissed = $dismissedPanes.get()
 
@@ -1659,7 +1662,7 @@ export function moveTreePane(paneId: string, target: { groupId: string; pos: Dro
     return
   }
 
-  const next = movePanesBesideRootColumn(tree, [paneId], target, rootRow()?.id ?? null, { activeId: paneId, isCollapse: isCollapsePane, placementOf: placementOfPane }) ?? movePaneOp(tree, paneId, target)
+  const next = movePanesBesideRootColumn(tree, [paneId], target, { activeId: paneId, chromeOf: chromeOfPane, isCollapse: isCollapsePane }) ?? movePaneOp(tree, paneId, target)
 
   // movePane returns the SAME root for no-op drops ("stays here") — only a
   // real move customizes the preset or pins the pane as user-placed.
@@ -1745,7 +1748,7 @@ export function moveTreePanes(
     return
   }
 
-  const next = movePanesBesideRootColumn(tree, paneIds, target, rootRow()?.id ?? null, { activeId, isCollapse: isCollapsePane, placementOf: placementOfPane }) ?? movePanesOp(tree, paneIds, target, activeId)
+  const next = movePanesBesideRootColumn(tree, paneIds, target, { activeId, chromeOf: chromeOfPane, isCollapse: isCollapsePane }) ?? movePanesOp(tree, paneIds, target, activeId)
 
   if (next !== tree) {
     commit(next)
@@ -2114,14 +2117,9 @@ export function toggleGroupTabStrip(
     shown?: readonly string[]
   }
 ): TabStripMode {
+  const stackedColumn = findParentSplit($layoutTree.get() ?? group, group.id)?.orientation === 'column'
   const visible = opts
-    ? tabStripVisibleForZone({
-        active: opts.active ?? group.active,
-        isCollapsePane,
-        mode: group.tabStrip,
-        paneFor: opts.paneFor ?? (id => registry.getArea('panes').find(c => c.id === id)),
-        shown: opts.shown ?? shownPanesInGroup(group)
-      })
+    ? tabStripVisibleForZone({ active: opts.active ?? group.active, isCollapsePane, mode: group.tabStrip, paneFor: opts.paneFor ?? (id => registry.getArea('panes').find(c => c.id === id)), shown: opts.shown ?? shownPanesInGroup(group), stackedColumn })
     : tabStripVisibleForGroup(group)
   const next: TabStripMode = visible ? 'never' : 'always'
   setTreeGroupTabStrip(group.id, next)

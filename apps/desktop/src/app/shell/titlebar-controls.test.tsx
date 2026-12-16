@@ -710,6 +710,12 @@ describe('the redesign’s right sidebar button', () => {
 })
 
 describe('classic wide upper-left sidebar toggle', () => {
+  afterEach(() => {
+    cleanup()
+    $shellChoice.set(null)
+    $layoutTree.set(null)
+  })
+
   it('hides the upper-left sidebar toggle when nothing sits left of main and restores it once a left column exists', () => {
     $shellChoice.set(false)
     $narrowViewport.set(false)
