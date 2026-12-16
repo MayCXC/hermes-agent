@@ -12,6 +12,7 @@ import {
   restoreHiddenTreeSideTabs,
   restoreMinimizedTreeSide,
   restoreTreePane,
+  revealTreePane,
   rootRow,
   setTreeGroupMinimized,
   setTreeSideCollapsed,
@@ -615,16 +616,27 @@ function togglePhysicalSideSplit(side: TreeSide): void {
   restoreHiddenTreeSideTabs(side)
 
   if (!sideColumnShown(side)) {
-    const openSide =
-      paneRootSide(FILES_PANE_ID) === side
-        ? setFileBrowserOpen
-        : paneRootSide('sessions') === side
-          ? setSidebarOpen
-          : side === sidebarSide()
-            ? setSidebarOpen
-            : setFileBrowserOpen
+    // Reopen ONLY a pane residing on `side`, never calling setFileBrowserOpen /
+    // setSidebarOpen against the opposite physical side when flipped or dragged.
+    const resident = sideChildren(side).flatMap(allPaneIds)
 
-    openSide(true)
+    if (resident.includes(FILES_PANE_ID)) {
+      if (fileBrowserSide() === side) {
+        setFileBrowserOpen(true)
+      } else {
+        $fileBrowserOpen.set(true)
+        revealTreePane(FILES_PANE_ID)
+      }
+    } else if (resident.includes('sessions')) {
+      if (sidebarSide() === side) {
+        setSidebarOpen(true)
+      } else {
+        setPaneOpen(CHAT_SIDEBAR_PANE_ID, true)
+        revealTreePane('sessions')
+      }
+    } else if (resident[0]) {
+      restoreTreePane(resident[0])
+    }
   }
 }
 

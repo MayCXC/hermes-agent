@@ -31,6 +31,7 @@ import {
   findGroup,
   findGroupOfPane,
   findParentSplit,
+  findRootRow,
   groupLeafIds,
   type GroupNode,
   insertAtGroup,
@@ -901,17 +902,7 @@ function mainMatcher(hasWorkspace: boolean): (id: string) => boolean {
 export function rootRow(): SplitNode | null {
   const tree = $layoutTree.get()
 
-  if (!tree || tree.type !== 'split') {
-    return null
-  }
-
-  if (tree.orientation === 'row') {
-    return tree
-  }
-
-  const isMain = mainMatcher(allPaneIds(tree).some(isWorkspaceSurface))
-  const hasMain = (node: LayoutNode): boolean => (node.type === 'group' ? node.panes.some(isMain) : node.children.some(hasMain))
-  return (tree.children.find(child => child.type === 'split' && child.orientation === 'row' && hasMain(child)) as SplitNode | undefined) ?? null
+  return tree ? findRootRow(tree, mainMatcher(allPaneIds(tree).some(isWorkspaceSurface))) : null
 }
 
 /** Which root-row side a pane currently lives in, or null when it's nested

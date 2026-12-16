@@ -469,6 +469,29 @@ export function movePanes(
 export const isWorkspaceSurface = (id: string): boolean =>
   id === 'workspace' || id.startsWith('session-tile:') || id.startsWith('route-tile:')
 
+/** Resolve the root ROW split that side-collapse operates on (the root itself
+ *  when horizontal, or the direct row child holding the main surface in a
+ *  column-root layout such as Terminal Deck). Shared by store and renderer so
+ *  reshaped view trees (e.g. phone-view) resolve identically to `$layoutTree`. */
+export function findRootRow(tree: LayoutNode | null, isMain: (id: string) => boolean): SplitNode | null {
+  if (!tree || tree.type !== 'split') {
+    return null
+  }
+
+  if (tree.orientation === 'row') {
+    return tree
+  }
+
+  const hasMain = (node: LayoutNode): boolean =>
+    node.type === 'group' ? node.panes.some(isMain) : node.children.some(hasMain)
+
+  return (
+    (tree.children.find(child => child.type === 'split' && child.orientation === 'row' && hasMain(child)) as
+      | SplitNode
+      | undefined) ?? null
+  )
+}
+
 const atOuterHorizontalEdge = (node: LayoutNode, groupId: string, pos: 'left' | 'right'): boolean => {
   if (node.type === 'group') {
     return node.id === groupId
@@ -483,15 +506,36 @@ const atOuterHorizontalEdge = (node: LayoutNode, groupId: string, pos: 'left' | 
   return Boolean(edgeChild && atOuterHorizontalEdge(edgeChild, groupId, pos))
 }
 
-const spliceIntoRow = (
-  row: SplitNode,
-  added: GroupNode,
-  targetGroupId: string,
-  pos: 'left' | 'right'
-): SplitNode | null => {
+type RootPromoteMode = 'column-only' | 'column-root-row' | 'row-root'
+
+const detectPromoteMode = (root: LayoutNode, targetGroupId: string, pos: 'left' | 'right'): RootPromoteMode | null => {
+  if (root.type !== 'split') {
+    return null
+  }
+
+  if (root.orientation === 'row') {
+    const host = root.children.find(child => Boolean(findGroup(child, targetGroupId)))
+
+    return host && host.type !== 'group' && atOuterHorizontalEdge(host, targetGroupId, pos) ? 'row-root' : null
+  }
+
+  const rowChild = root.children.find(
+    child => child.type === 'split' && child.orientation === 'row' && Boolean(findGroup(child, targetGroupId))
+  ) as SplitNode | undefined
+
+  if (rowChild) {
+    const host = rowChild.children.find(child => Boolean(findGroup(child, targetGroupId)))
+
+    return host && host.type !== 'group' && atOuterHorizontalEdge(host, targetGroupId, pos) ? 'column-root-row' : null
+  }
+
+  return atOuterHorizontalEdge(root, targetGroupId, pos) ? 'column-only' : null
+}
+
+const spliceIntoRow = (row: SplitNode, added: GroupNode, targetGroupId: string, pos: 'left' | 'right'): SplitNode | null => {
   const idx = row.children.findIndex(child => Boolean(findGroup(child, targetGroupId)))
 
-  if (idx < 0 || row.children[idx].type === 'group' || !atOuterHorizontalEdge(row.children[idx], targetGroupId, pos)) {
+  if (idx < 0) {
     return null
   }
 
@@ -504,35 +548,45 @@ const spliceIntoRow = (
   }
 }
 
-const spliceBesideRootColumn = (
+const wrapHorizontal = (node: LayoutNode, added: GroupNode, pos: 'left' | 'right'): SplitNode =>
+  split('row', pos === 'left' ? [added, node] : [node, added], pos === 'left' ? [1, 3] : [3, 1])
+
+const spliceByPromoteMode = (
   without: LayoutNode,
   added: GroupNode,
   targetGroupId: string,
-  pos: 'left' | 'right'
+  pos: 'left' | 'right',
+  mode: RootPromoteMode
 ): LayoutNode | null => {
-  if (without.type !== 'split') {
+  if (mode === 'row-root') {
+    return without.type === 'split' && without.orientation === 'row'
+      ? spliceIntoRow(without, added, targetGroupId, pos)
+      : wrapHorizontal(without, added, pos)
+  }
+
+  if (mode === 'column-only') {
+    return wrapHorizontal(without, added, pos)
+  }
+
+  // `column-root-row`: preserve the outer column split (e.g. full-width bottom
+  // terminal) and splice/wrap only its child slot holding `targetGroupId`.
+  if (without.type !== 'split' || without.orientation !== 'column') {
+    return wrapHorizontal(without, added, pos)
+  }
+
+  const idx = without.children.findIndex(child => Boolean(findGroup(child, targetGroupId)))
+
+  if (idx < 0) {
     return null
   }
 
-  if (without.orientation === 'row') {
-    return spliceIntoRow(without, added, targetGroupId, pos)
-  }
+  const slot = without.children[idx]
+  const nextSlot =
+    slot.type === 'split' && slot.orientation === 'row'
+      ? spliceIntoRow(slot, added, targetGroupId, pos)
+      : wrapHorizontal(slot, added, pos)
 
-  const rowIdx = without.children.findIndex(
-    child => child.type === 'split' && child.orientation === 'row' && Boolean(findGroup(child, targetGroupId))
-  )
-
-  if (rowIdx >= 0) {
-    const nextRow = spliceIntoRow(without.children[rowIdx] as SplitNode, added, targetGroupId, pos)
-
-    return nextRow ? { ...without, children: without.children.map((c, i) => (i === rowIdx ? nextRow : c)) } : null
-  }
-
-  if (!atOuterHorizontalEdge(without, targetGroupId, pos)) {
-    return null
-  }
-
-  return split('row', pos === 'left' ? [added, without] : [without, added], pos === 'left' ? [1, 3] : [3, 1])
+  return nextSlot ? { ...without, children: without.children.map((c, i) => (i === idx ? nextSlot : c)) } : null
 }
 
 /**
@@ -569,6 +623,14 @@ export function movePanesBesideRootColumn(
     return null
   }
 
+  // Classify the original tree BEFORE removePane normalizes away 2-column rows,
+  // so unwrapped row-roots and column-root Terminal Decks stay distinct.
+  const mode = detectPromoteMode(root, target.groupId, target.pos)
+
+  if (!mode) {
+    return null
+  }
+
   let without: LayoutNode | null = root
 
   for (const id of paneIds) {
@@ -581,7 +643,7 @@ export function movePanesBesideRootColumn(
 
   const activeId = options.activeId ?? paneIds[0] ?? ''
   const added = group([...paneIds], { active: paneIds.includes(activeId) ? activeId : paneIds[0] })
-  const spliced = spliceBesideRootColumn(without, added, target.groupId, target.pos)
+  const spliced = spliceByPromoteMode(without, added, target.groupId, target.pos, mode)
 
   if (!spliced) {
     return null

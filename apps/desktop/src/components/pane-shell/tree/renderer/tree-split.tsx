@@ -40,7 +40,7 @@ import { usePortalShell } from '@/store/shell-variant'
 
 import { $layoutEditMode, $layoutEditRevealsHidden } from '../../edit-mode'
 import type { LayoutNode, SplitNode } from '../model'
-import { allPaneIds, findParentSplit } from '../model'
+import { allPaneIds, findParentSplit, findRootRow, isWorkspaceSurface } from '../model'
 import {
   $collapsedTreeSides,
   $hiddenTreePanes,
@@ -49,7 +49,6 @@ import {
   paneRootSide,
   persistTree,
   presetSplitWeights,
-  rootRow as rootRowNode,
   setTreeGroupMinimized,
   setTreeSplitWeights,
   type TreeSide
@@ -158,10 +157,13 @@ export function TreeSplit({
   const axis = node.orientation
 
   // When the root is a column (Terminal deck, Quad), the root ROW — the one
-  // the side-collapse system operates on — is resolved through the same
-  // canonical `rootRow()` helper as `paneRootSide`, so placement='main' side
-  // panes (Routines/Browser) never hijack it.
-  const activeRootRowId = root && !horizontal ? (rootRowNode()?.id ?? null) : null
+  // the side-collapse system operates on — is resolved from the rendered `node`
+  // via `findRootRow` (matching `rootRow()` while staying accurate for reshaped
+  // view trees like phone-view whose split ids differ from `$layoutTree`).
+  const hasWorkspaceInNode = root && !horizontal && allPaneIds(node).some(isWorkspaceSurface)
+  const isMainInNode = (id: string) =>
+    hasWorkspaceInNode ? isWorkspaceSurface(id) : paneChrome(paneFor(id)).placement === 'main'
+  const activeRootRowId = root && !horizontal ? (findRootRow(node, isMainInNode)?.id ?? null) : null
   const childRootRow = (child: LayoutNode): boolean =>
     Boolean(activeRootRowId && child.type === 'split' && child.orientation === 'row' && child.id === activeRootRowId)
 

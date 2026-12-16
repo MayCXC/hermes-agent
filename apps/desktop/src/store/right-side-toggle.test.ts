@@ -326,14 +326,55 @@ describe('positional left-side toggle', () => {
     expect(root?.type === 'split' && root.orientation).toBe('column')
   })
 
-  it('reopens files (not sessions) when toggling an all-hidden stacked column whose resident pane is files on the flipped side', () => {
+  it('handles outer-edge drops on side-by-side chats over terminal in a 2-column root row (left promotes, right is a no-op)', () => {
+    const baseTree = split('row', [
+      split(
+        'column',
+        [
+          split('row', [group(['workspace'], { id: 'grp-main' }), group(['session-tile:2'], { id: 'grp-chat2' })]),
+          group(['terminal'], { id: 'grp-term' })
+        ],
+        [3, 1],
+        'spl-center'
+      ),
+      group(['sessions'], { id: 'grp-sessions' })
+    ])
+
+    $layoutTree.set(baseTree)
+    moveTreePane('sessions', { groupId: 'grp-chat2', pos: 'right' })
+    // Sessions already sits to the right of the center column: no-op, not trapped inside spl-center.
+    expect($layoutTree.get()).toBe(baseTree)
+
+    moveTreePane('sessions', { groupId: 'grp-main', pos: 'left' })
+    const moved = $layoutTree.get()
+    expect(moved?.type === 'split' && moved.orientation).toBe('row')
+    expect(moved?.type === 'split' && moved.children[0].type === 'group' && moved.children[0].panes).toEqual(['sessions'])
+    expect(moved?.type === 'split' && moved.children[1].id).toBe('spl-center')
+  })
+
+  it('keeps column-root Terminal Deck intact when dropping sessions onto workspace left edge', () => {
+    const deck = split(
+      'column',
+      [split('row', [group(['sessions'], { id: 'grp-sessions' }), group(['workspace'], { id: 'grp-main' })]), group(['terminal'], { id: 'grp-term' })],
+      [3, 1],
+      'spl-deck'
+    )
+    $layoutTree.set(deck)
+
+    moveTreePane('sessions', { groupId: 'grp-main', pos: 'left' })
+
+    expect($layoutTree.get()).toBe(deck)
+  })
+
+  it('reopens files on an all-hidden flipped stacked right column without uncollapsing the opposite left column', () => {
     $panesFlipped.set(true)
     setFileBrowserOpen(false)
     setSidebarOpen(false)
     $hiddenTreePanes.set(new Set(['files', 'terminal']))
-    $collapsedTreeSides.set(new Set(['right']))
+    $collapsedTreeSides.set(new Set(['left', 'right']))
     $layoutTree.set(
       split('row', [
+        group(['sessions'], { id: 'grp-left-sessions', minimized: true }),
         group(['workspace']),
         split('column', [group(['files']), group(['terminal'])])
       ])
@@ -343,5 +384,8 @@ describe('positional left-side toggle', () => {
 
     expect($fileBrowserOpen.get()).toBe(true)
     expect($sidebarOpen.get()).toBe(false)
+    expect($collapsedTreeSides.get().has('right')).toBe(false)
+    expect($collapsedTreeSides.get().has('left')).toBe(true)
+    expect(Boolean(groupOf('sessions')?.minimized)).toBe(true)
   })
 })
